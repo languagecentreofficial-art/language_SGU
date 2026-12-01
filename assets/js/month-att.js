@@ -11,7 +11,13 @@ async function monthAttTab(b){
  <label>بحث بالاسم أو الكود (اختياري)</label><input id="mq">
  <label class="chk"><input type="checkbox" id="mun" checked> احتساب الأيام غير المسجَّلة غياباً (يتوافق مع طريقة نسبة الحضور)</label>
  <label class="chk"><input type="checkbox" id="mab"> عرض من لديهم غياب فقط</label>
- <button class="btn" id="mgo" type="button">احتساب</button></div><div id="mro"></div>`;
+ <button class="btn" id="mgo" type="button">احتساب</button></div><div class="card" id="mact" ${me().role=='admin'?'':'hidden'}><h3>تسجيل حضور الشهر لكل الطلاب حسب جداولهم</h3>
+ <p class="note">يسجّل «حاضر» لكل طالب في كل يوم من أيام جدوله المتوقعة خلال الشهر المختار (من بداية الشهر أو الترم حتى أمس؛ اليوم الحالي لا يُمس لأن المحاضر قد لم يسجّله بعد). الأيام التي استبعدتها كإجازات لا تُسجَّل. سجلات «حاضر» الموجودة لا تتغير أبداً.</p>
+ <label class="chk"><input type="radio" name="mm" value="missing" checked> الأيام غير المسجَّلة فقط (الأكثر أماناً: لا يتغير أي سجل موجود، ولا حتى الغياب المسجَّل)</label><br>
+ <label class="chk"><input type="radio" name="mm" value="all"> الأيام غير المسجَّلة + تحويل الغياب المسجَّل إلى حضور</label>
+ <button class="btn" id="mapl" type="button">معاينة وتنفيذ تسجيل الحضور</button>
+ <button class="btn alt" id="mabx" type="button">تحميل غياب الشهر (Excel)</button><button class="btn alt" id="mabp" type="button">غياب الشهر (PDF / طباعة)</button>
+ <div id="mares"></div></div><div id="mro"></div>`;
 
  const ST={p:['حاضر','ok'],a:['غائب','bad'],u:['لم يُسجَّل',''],w:['لم يُسجَّل بعد (اليوم)','']};
  const mbar=v=>`<div class="pb2"><i style="width:${Math.max(0,Math.min(100,v||0))}%"></i></div>`;
@@ -31,7 +37,8 @@ async function monthAttTab(b){
   const term=(tm||[]).find(t=>t.start_date<=last&&(!t.end_date||t.end_date>=first));
   if(term){if(term.start_date>from)from=term.start_date;if(term.end_date&&term.end_date<to)to=term.end_date;note=`${term.name} — ${term.year_label}`}
   const dates=[];for(let d=from;d<=to;d=evAdd(d,1))dates.push(d);
-  const SM=Object.fromEntries(sl.map(s=>[s.id,s])),days={};
+  const SM=Object.fromEntries(sl.map(s=>[s.id,s])),days={},SS={};
+  en.forEach(e=>{const s=SM[e.slot_id];if(s)(SS[e.student_code]=SS[e.student_code]||[]).push(s)});
   en.forEach(e=>{const s=SM[e.slot_id];if(s)(days[e.student_code]=days[e.student_code]||new Set()).add(s.day)});
   const rec={};at.forEach(a=>{const r=rec[a.student_code]=rec[a.student_code]||{};r[a.date]=r[a.date]||a.present===true});
   const known=new Set(st.map(s=>s.code));
@@ -39,7 +46,7 @@ async function monthAttTab(b){
   const anyRec={};at.forEach(a=>anyRec[a.date]=1);
   const sched=new Set();Object.values(days).forEach(s=>s.forEach(d=>sched.add(d)));
   const empty=dates.filter(d=>d<tz&&sched.has(evDayOf(d))&&!anyRec[d]&&[...Object.values(days)].some(s=>s.has(evDayOf(d))));
-  R={mo,first,last,from,to,dates,st,days,rec,known,note,term,empty,at,noSched:st.filter(s=>!days[s.code]).length};
+  R={mo,first,last,from,to,dates,st,days,SS,rec,known,note,term,empty,at,noSched:st.filter(s=>!days[s.code]).length};
  };
 
  const build=()=>{
@@ -85,5 +92,43 @@ async function monthAttTab(b){
    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(D),'Daily');XLSX.writeFile(wb,'month_attendance_'+R.mo+'.xlsx')}};
 
  const go=async()=>{$('#mro').innerHTML='<div class="msg">جارٍ احتساب حضور الطلاب...</div>';try{EXC=new Set();await compute();draw()}catch(e){$('#mro').innerHTML='<div class="msg">'+esc(e.message)+'</div>'}};
+
+ /* ---------- تسجيل حضور الشهر ---------- */
+ const planOf=mode=>{const P=[];R.st.forEach(s=>{const sl=R.SS[s.code]||[],rc=R.rec[s.code]||{};R.dates.forEach(d=>{if(d>=tz||EXC.has(d))return;
+   const c=sl.filter(x=>x.day==evDayOf(d));if(!c.length)return;const has=Object.prototype.hasOwnProperty.call(rc,d);
+   if(has&&(mode=='missing'||rc[d]))return;c.sort((x,y)=>x.start_time<y.start_time?-1:1);
+   P.push({student_code:s.code,slot_id:c[0].id,date:d,present:true,marked_by:u.code,_ov:has})})});return P};
+ $('#mapl').onclick=async()=>{
+  if(me().role!='admin')return alert('للأدمن فقط');if(!R)return alert('انتظر اكتمال الاحتساب');
+  if(typeof XLSX=='undefined')return alert('مكتبة الإكسيل لم تُحمَّل، لن يتم التنفيذ لأن النسخة الاحتياطية مطلوبة');
+  const mode=document.querySelector('input[name=mm]:checked').value,P=planOf(mode);
+  if(!P.length)return alert('لا توجد أيام تحتاج تسجيلاً في هذا الشهر حسب الاختيار الحالي');
+  const n=new Set(P.map(x=>x.student_code)).size,ov=P.filter(x=>x._ov).length;
+  if(!confirm(`سيتم تسجيل ${P.length} يوم حضور لعدد ${n} طالب في شهر ${R.mo} (من ${R.from} إلى ${R.dates.filter(d=>d<tz).pop()}).\n${ov?'منها '+ov+' يوم غياب مسجَّل سيتحول إلى حضور.\n':'لن يتغير أي سجل موجود.\n'}ستُنزَّل نسخة احتياطية من سجلات الشهر الحالية قبل الكتابة.\nمتابعة؟`))return;
+  const k=$('#mapl');k.disabled=true;$('#mares').innerHTML='<div class="msg">جارٍ التسجيل، لا تغلق الصفحة...</div>';
+  try{
+   const bk=[['الكود','التاريخ','حاضر','رقم الجروب']].concat(R.at.map(a=>[a.student_code,a.date,a.present?1:0,a.slot_id]));
+   XLSX.writeFile((()=>{const w=XLSX.utils.book_new();XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet(bk),'Backup');return w})(),'attendance_backup_'+R.mo+'_'+Date.now()+'.xlsx');
+   const rows=P.map(({_ov,...r})=>r);
+   for(let i=0;i<rows.length;i+=500){const ch=rows.slice(i,i+500);
+    if(mode=='missing'){try{await api('attendance?on_conflict=student_code,date','POST',ch,'resolution=ignore-duplicates,return=minimal')}catch(e){await api('attendance?on_conflict=student_code,date','POST',ch,'resolution=merge-duplicates,return=minimal')}}
+    else await api('attendance?on_conflict=student_code,date','POST',ch,'resolution=merge-duplicates,return=minimal')}
+   await compute();
+   const bad=P.filter(x=>!R.rec[x.student_code]||R.rec[x.student_code][x.date]!==true);
+   draw();
+   $('#mares').innerHTML=bad.length?`<div class="msg"><b class="bad">✖ تحقق بعد الكتابة: ${bad.length} من ${P.length} لم تُسجَّل.</b> أعد الضغط للمحاولة مرة أخرى، وتم تنزيل نسخة احتياطية.</div>`
+    :`<div class="msg okmsg">✔ تم تسجيل ${P.length} يوم حضور لعدد ${n} طالب، وتم التحقق من قاعدة البيانات بعد الكتابة (كلها مسجَّلة). نسخة احتياطية من السجلات السابقة تم تنزيلها.</div>`;
+  }catch(e){$('#mares').innerHTML='<div class="msg"><b class="bad">تعذر التنفيذ:</b> '+esc(e.message)+'<br>قد يكون جزء من الدفعات سُجِّل؛ أعد الضغط وسيُكمل الناقص فقط.</div>'}
+  k.disabled=false};
+
+ /* ---------- ملفات غياب الشهر ---------- */
+ const absData=()=>{const B=build(),cu=B.cu;return B.rows.map(r=>({r,d:r.det.filter(([d,k])=>k=='a'||(cu&&k=='u')).map(x=>x[0])})).filter(x=>x.d.length)};
+ $('#mabx').onclick=()=>{if(!R)return;if(typeof XLSX=='undefined')return alert('مكتبة الإكسيل لم تُحمَّل');const A=absData();if(!A.length)return alert('لا يوجد غياب في هذا الشهر');
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['الطالب','الكود','الكلية','الليفل','أيام جدوله','عدد أيام الغياب','أيام الغياب'],...A.map(({r,d})=>[r.s.name,r.s.code,r.s.college,r.s.level,[...(R.days[r.s.code]||[])].join('، '),d.length,d.join(' | ')])]),'Absence');
+  const D=[['الكود','الاسم','الكلية','الليفل','التاريخ','اليوم']];A.forEach(({r,d})=>d.forEach(x=>D.push([r.s.code,r.s.name,r.s.college,r.s.level,x,evDayOf(x)])));
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(D),'Daily');XLSX.writeFile(wb,'absence_'+R.mo+'.xlsx')};
+ $('#mabp').onclick=()=>{if(!R)return;const A=absData();if(!A.length)return alert('لا يوجد غياب في هذا الشهر');
+  printReport('غياب الطلاب — '+R.mo,'من '+R.from+' إلى '+R.to+' | عدد الطلاب '+A.length,printTable(['الطالب','الكود','الكلية','الليفل','عدد أيام الغياب','أيام الغياب'],A.map(({r,d})=>[r.s.name,r.s.code,r.s.college,r.s.level,d.length,d.join(' | ')])))};
  $('#mgo').onclick=go;['mlv','mcl','mq'].forEach(i=>$('#'+i).oninput=()=>R&&draw());$('#mun').onchange=$('#mab').onchange=()=>R&&draw();
  go()}
