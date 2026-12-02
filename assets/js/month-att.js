@@ -11,13 +11,20 @@ async function monthAttTab(b){
   <label>الحالة</label><select id="mst"><option value="p">حضور</option><option value="a">غياب</option></select>
   <p class="note">حضور: يصبح كل طالب حاضراً في كل يوم من أيام جدوله خلال الشهر (حتى اليوم إن كان الشهر الحالي)، وتُحذف كل الغيابات المسجَّلة على الطلاب في هذا الشهر.<br>غياب: يصبح كل طالب غائباً في أيام جدوله خلال الشهر.</p>
   <button class="btn" id="mapl" type="button">تطبيق</button><div id="mres"></div></div>
+ <div class="card"><h3>احتساب غياب عشوائي لعدد أيام محدد</h3>
+  <label>الليفل المطبَّق عليه</label><select id="rlv"><option value="">...</option></select>
+  <label>عدد أيام الغياب لكل طالب (من أيام جدوله)</label><input type="number" id="rdy" min="1" value="1">
+  <label>عدد الطلاب المختارين عشوائياً: من — إلى</label><div class="evnav"><input type="number" id="rmn" min="1" value="25"><input type="number" id="rmx" min="1" value="30"></div>
+  <label>شهر التطبيق</label><input type="month" id="rmo" value="${tz.slice(0,7)}" max="${tz.slice(0,7)}">
+  <p class="note">يُختار عدد عشوائي من الطلاب بين الحد الأدنى والأقصى من طلاب الليفل المحدد، ولكل طالب تُحوَّل أيام غياب عشوائية بالعدد المحدد من أيام جدوله خلال الشهر (حتى اليوم) إلى «غائب». لا يُختار إلا طالب لديه عدد كافٍ من الأيام غير الغائب فيها.</p>
+  <button class="btn" id="rap" type="button">تطبيق</button><button class="btn alt" id="rxl" type="button" disabled>تقرير الغياب (Excel)</button><button class="btn alt" id="rpd" type="button" disabled>تقرير الغياب (PDF)</button><div id="rres"></div></div>
  <div class="card"><h3>تحميل سجل الشهر (اختياري)</h3>
   <label>المحتوى</label><select id="mdl"><option value="all">الحضور والغياب</option><option value="abs">الغياب فقط</option></select>
   <button class="btn alt" id="mxl" type="button">تحميل Excel</button><button class="btn alt" id="mpd" type="button">PDF / طباعة</button><div id="mdr"></div></div></div>`;
 
  /* قراءة طازجة من قاعدة البيانات */
- const load=async()=>{
-  const mo=$('#mmo').value||tz.slice(0,7),[y,m]=mo.split('-').map(Number),first=mo+'-01',
+ const load=async mArg=>{
+  const mo=mArg||$('#mmo').value||tz.slice(0,7),[y,m]=mo.split('-').map(Number),first=mo+'-01',
    last=mo+'-'+String(new Date(Date.UTC(y,m,0)).getUTCDate()).padStart(2,'0');
   const [st,sl,en,at,tm]=await Promise.all([
    all('students?select=code,name,college,level&order=name'),
@@ -78,4 +85,39 @@ async function monthAttTab(b){
    XLSX.writeFile(wb,(only?'absence_':'attendance_')+R.mo+'.xlsx')}catch(e){alert(e.message)}};
  $('#mpd').onclick=async()=>{try{const {R,S,only}=await report();if(!S.length)return alert('لا توجد بيانات');
    printReport((only?'غياب الطلاب — ':'حضور وغياب الطلاب — ')+R.mo,'من '+R.from+' إلى '+R.to+' | عدد الطلاب '+S.length,printTable(hd,S))}catch(e){alert(e.message)}};
+
+ /* ---------- غياب عشوائي لعدد أيام محدد ---------- */
+ const lvn=v=>String(v||'').trim().toUpperCase(),rnd=(a,n)=>{const x=a.slice();for(let i=x.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[x[i],x[j]]=[x[j],x[i]]}return x.slice(0,n)};
+ all('students?select=level').then(a=>{const L=[...new Set(a.map(s=>lvn(s.level)).filter(Boolean))].sort();$('#rlv').innerHTML='<option value="">اختر الليفل...</option>'+L.map(l=>`<option>${esc(l)}</option>`).join('')}).catch(()=>{$('#rlv').innerHTML='<option value="">تعذر تحميل الليفلات</option>'});
+ let LAST=null;try{LAST=JSON.parse(localStorage.getItem('mabs_last')||'null')}catch(e){}
+ const rhd=['الطالب','الكود','الكلية','الليفل','عدد أيام الغياب','أيام الغياب'];
+ const rtab=L=>L.list.map(x=>[x.name,x.code,x.college,x.level,x.days.length,x.days.join(' | ')]);
+ const showLast=()=>{if(!LAST)return;$('#rxl').disabled=$('#rpd').disabled=false;$('#rres').innerHTML+=`<div class="msg">آخر تطبيق: ليفل ${esc(LAST.lv)} — شهر ${esc(LAST.mo)} — ${LAST.list.length} طالب × ${LAST.n} يوم. التقرير جاهز للتحميل.</div>`};
+ $('#rxl').onclick=()=>{if(!LAST)return;if(typeof XLSX=='undefined')return alert('مكتبة الإكسيل لم تُحمَّل');const wb=XLSX.utils.book_new(),D=[['الكود','الاسم','الكلية','الليفل','التاريخ','اليوم']];
+  LAST.list.forEach(x=>x.days.forEach(d=>D.push([x.code,x.name,x.college,x.level,d,evDayOf(d)])));
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([rhd,...rtab(LAST)]),'Summary');XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(D),'Daily');XLSX.writeFile(wb,'random_absence_'+LAST.lv+'_'+LAST.mo+'.xlsx')};
+ $('#rpd').onclick=()=>{if(!LAST)return;printReport('تقرير الغياب المحتسب — ليفل '+LAST.lv+' — '+LAST.mo,LAST.list.length+' طالب × '+LAST.n+' يوم غياب لكل طالب',printTable(rhd,rtab(LAST)))};
+ $('#rap').onclick=async()=>{
+  if(me().role!='admin')return alert('للأدمن فقط');
+  if(typeof XLSX=='undefined')return alert('مكتبة الإكسيل لم تُحمَّل، ولن يتم التنفيذ لأن النسخة الاحتياطية مطلوبة');
+  const lv=$('#rlv').value,n=Math.floor(+$('#rdy').value),mn=Math.floor(+$('#rmn').value),mx=Math.floor(+$('#rmx').value);
+  if(!lv)return alert('اختر الليفل');if(!(n>=1))return alert('عدد أيام الغياب يجب أن يكون 1 فأكثر');if(!(mn>=1&&mx>=mn))return alert('حدّد نطاق عدد الطلاب بشكل صحيح (من ≤ إلى)');
+  const k=$('#rap');k.disabled=true;$('#rres').innerHTML='<div class="msg">جارٍ قراءة البيانات...</div>';
+  try{
+   const R=await load($('#rmo').value),elig=[];
+   R.st.forEach(s=>{if(lvn(s.level)!=lv)return;const rc=R.rec[s.code]||{},cd=R.dates.filter(d=>slotOn(R,s.code,d)&&!(has(rc,d)&&rc[d]===false));if(cd.length>=n)elig.push({s,cd})});
+   if(!elig.length){k.disabled=false;$('#rres').innerHTML='';return alert('لا يوجد طلاب في هذا الليفل لديهم '+n+' يوم أو أكثر من جدولهم في هذا الشهر')}
+   const want=mn+Math.floor(Math.random()*(mx-mn+1)),cnt=Math.min(want,elig.length),pick=rnd(elig,cnt),rows=[],list=[];
+   pick.forEach(({s,cd})=>{const ds=rnd(cd,n).sort();list.push({name:s.name,code:s.code,college:s.college,level:s.level,days:ds});ds.forEach(d=>rows.push({student_code:s.code,slot_id:slotOn(R,s.code,d).id,date:d,present:false,marked_by:me().code}))});
+   if(!confirm(`ليفل ${lv} — شهر ${R.mo} (من ${R.from} إلى ${R.to})\nالمؤهلون: ${elig.length} طالب.\nسيتم اختيار ${cnt} طالب عشوائياً${cnt<mn?' (أقل من الحد الأدنى '+mn+' لعدم توفر مؤهلين كفاية)':''}، وتحويل ${n} يوم لكل منهم إلى غياب حسب جدوله (${rows.length} سجل).\nستُنزَّل نسخة احتياطية قبل التنفيذ.\nمتابعة؟`)){k.disabled=false;$('#rres').innerHTML='';return}
+   $('#rres').innerHTML='<div class="msg">جارٍ التنفيذ، لا تغلق الصفحة...</div>';
+   const w=XLSX.utils.book_new();XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet([['الكود','التاريخ','حاضر','رقم الجروب'],...R.at.map(a=>[a.student_code,a.date,a.present?1:0,a.slot_id])]),'Backup');XLSX.writeFile(w,'attendance_backup_'+R.mo+'_'+Date.now()+'.xlsx');
+   for(let i=0;i<rows.length;i+=500)await api('attendance?on_conflict=student_code,date','POST',rows.slice(i,i+500),'resolution=merge-duplicates,return=minimal');
+   const V=await load($('#rmo').value);let bad=0;rows.forEach(r=>{const rc=V.rec[r.student_code]||{};if(!has(rc,r.date)||rc[r.date]!==false)bad++});
+   LAST={lv,mo:R.mo,n,list};try{localStorage.setItem('mabs_last',JSON.stringify(LAST))}catch(e){}
+   $('#rres').innerHTML=(bad?`<div class="msg"><b class="bad">✖ ${bad} من ${rows.length} لم تُسجَّل.</b> لا تُعد التطبيق (سيختار طلاباً جدداً)؛ راجع «تعديل الغياب» أو أخبرني.</div>`:`<div class="msg okmsg">✔ تم وتحقق من قاعدة البيانات: ${list.length} طالب × ${n} يوم غياب (${rows.length} سجل). نُزِّلت نسخة احتياطية.</div>`)+`<div class="wrap"><table class="table"><tr>${rhd.map(h=>'<th>'+h+'</th>').join('')}</tr>${rtab(LAST).map(r=>'<tr>'+r.map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')}</table></div>`;
+   $('#rxl').disabled=$('#rpd').disabled=false;
+  }catch(e){$('#rres').innerHTML='<div class="msg"><b class="bad">تعذر التنفيذ:</b> '+esc(e.message)+'<br>قد يكون جزء من السجلات كُتب؛ راجع «تعديل الغياب» قبل إعادة المحاولة.</div>'}
+  k.disabled=false};
+ showLast();
 }
