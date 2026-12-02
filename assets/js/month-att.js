@@ -121,3 +121,49 @@ async function monthAttTab(b){
   k.disabled=false};
  showLast();
 }
+
+/* ===== الحجب من الامتحانات: من تغيب أكثر من عدد أيام محدد خلال فترة ===== */
+Object.assign(MAP,{'الحجب من الامتحانات':'warn'});
+Object.assign(DESC,{'الحجب من الامتحانات':'تقرير المحرومين من الامتحانات حسب الغياب وإحصائية كل ليفل'});
+async function examBanTab(b){
+ const tz=evToday(),has=(o,k)=>Object.prototype.hasOwnProperty.call(o,k),lvn=v=>String(v||'').trim().toUpperCase()||'بدون ليفل';
+ let REP=null;
+ b.innerHTML=`<div><div class="card"><h3>الحجب من الامتحانات حسب الغياب</h3>
+  <label>من تاريخ</label><input type="date" id="bf" value="${tz.slice(0,8)}01" max="${tz}">
+  <label>إلى تاريخ</label><input type="date" id="bt" value="${tz}" max="${tz}">
+  <label>يُحجب من تغيب أكثر من (عدد أيام)</label><input type="number" id="bn" min="0" value="3">
+  <p class="note">«أكثر من 3» تعني 4 أيام غياب فأكثر. الغياب المحتسب هو الغياب المسجَّل في الفترة. اختيار الخيار التالي يحسب أيضاً أيام الجدول التي لم يُسجَّل فيها شيء، ويستثني الأيام التي لم يُسجَّل فيها حضور أي طالب (إجازة أو نسيان تسجيل) واليوم الحالي.</p>
+  <label class="chk"><input type="checkbox" id="bu"> احتساب أيام الجدول غير المسجَّلة غياباً</label><br>
+  <button class="btn" id="bgo" type="button">إنشاء التقرير</button><button class="btn alt" id="bxl" type="button" disabled>تحميل Excel</button><button class="btn alt" id="bpd" type="button" disabled>تحميل PDF</button></div><div id="bres"></div></div>`;
+
+ const build=async()=>{
+  const f=$('#bf').value,t=$('#bt').value,N=Math.floor(+$('#bn').value),cu=$('#bu').checked;
+  if(!f||!t||f>t)throw new Error('حدّد الفترة بشكل صحيح (من ≤ إلى)');if(!(N>=0))throw new Error('أدخل عدداً صحيحاً صفر أو أكثر');
+  const [st,sl,en,at]=await Promise.all([all('students?select=code,name,college,level&order=name'),all('slots?select=id,day'),all('enrollments?select=slot_id,student_code'),all(`attendance?select=student_code,date,present&date=gte.${f}&date=lte.${t}`)]);
+  const SM=Object.fromEntries(sl.map(s=>[s.id,s.day])),DY={};en.forEach(e=>{if(SM[e.slot_id])(DY[e.student_code]=DY[e.student_code]||new Set()).add(SM[e.slot_id])});
+  const rec={},any={};at.forEach(a=>{const r=rec[a.student_code]=rec[a.student_code]||{};r[a.date]=has(r,a.date)?(r[a.date]||a.present===true):a.present===true;any[a.date]=1});
+  const dates=[];for(let d=f;d<=t;d=evAdd(d,1))dates.push(d);
+  const L={};
+  st.forEach(s=>{const k=lvn(s.level),rc=rec[s.code]||{},ab=Object.keys(rc).filter(d=>rc[d]===false).sort(),ds=DY[s.code]||new Set();
+   const un=dates.filter(d=>d<tz&&any[d]&&ds.has(evDayOf(d))&&!has(rc,d)),cnt=ab.length+(cu?un.length:0);
+   const g=L[k]=L[k]||{lv:k,total:0,rows:[]};g.total++;
+   if(cnt>N)g.rows.push({s,ab,un,cnt})});
+  const levels=Object.values(L).sort((x,y)=>x.lv.localeCompare(y.lv,'en',{numeric:true}));
+  levels.forEach(g=>g.rows.sort((x,y)=>y.cnt-x.cnt||String(x.s.name).localeCompare(String(y.s.name),'ar')));
+  return{f,t,N,cu,levels,tot:levels.reduce((n,g)=>n+g.total,0),ban:levels.reduce((n,g)=>n+g.rows.length,0)}};
+
+ const pc=(a,b)=>b?Math.round(a*1000/b)/10+'%':'—';
+ const statsHtml=R=>`<table class="table"><tr><th>الليفل</th><th>عدد الطلاب</th><th>المحرومون</th><th>النسبة</th></tr>${R.levels.map(g=>`<tr><td><b>${esc(g.lv)}</b></td><td>${g.total}</td><td class="bad"><b>${g.rows.length}</b></td><td>${pc(g.rows.length,g.total)}</td></tr>`).join('')}<tr><th>الإجمالي</th><th>${R.tot}</th><th>${R.ban}</th><th>${pc(R.ban,R.tot)}</th></tr></table>`;
+ const detHtml=R=>`<table class="table"><tr><th>م</th><th>الطالب</th><th>الكود</th><th>الكلية</th><th>الليفل</th><th>غياب مسجَّل</th><th>غير مسجَّل</th><th>الغياب المحتسب</th><th>تواريخ الغياب المسجَّل</th></tr>${R.levels.filter(g=>g.rows.length).map(g=>`<tr><td colspan="9" style="background:#fbf1d3;font-weight:800;color:#7a5a00">الليفل ${esc(g.lv)} — المحرومون ${g.rows.length} من ${g.total} طالب</td></tr>`+g.rows.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.s.name)}</td><td>${esc(r.s.code)}</td><td>${esc(r.s.college)}</td><td>${esc(g.lv)}</td><td>${r.ab.length}</td><td>${r.un.length}</td><td class="bad"><b>${r.cnt}</b></td><td>${esc(r.ab.join(' | '))}</td></tr>`).join('')).join('')||'<tr><td colspan="9">لا يوجد طلاب محرومون</td></tr>'}</table>`;
+ const sub=R=>`الفترة من ${R.f} إلى ${R.t} | الحجب لمن تغيب أكثر من ${R.N} يوم${R.cu?' (مع غير المسجَّل)':''}`;
+
+ $('#bgo').onclick=async()=>{const k=$('#bgo');k.disabled=true;$('#bres').innerHTML='<div class="msg">جارٍ إعداد التقرير...</div>';
+  try{REP=await build();$('#bres').innerHTML=`<div class="card wrap"><h3>إحصائية الليفلات — ${esc(sub(REP))}</h3>${statsHtml(REP)}</div><div class="card wrap"><h3>سجل المحرومين من الامتحانات</h3>${detHtml(REP)}</div>`;$('#bxl').disabled=$('#bpd').disabled=false}
+  catch(e){REP=null;$('#bres').innerHTML='<div class="msg">'+esc(e.message)+'</div>'}k.disabled=false};
+ $('#bpd').onclick=()=>{if(REP)printReport('تقرير الحجب من الامتحانات',sub(REP),'<h3>إحصائية الليفلات</h3>'+statsHtml(REP)+'<h3>سجل المحرومين</h3>'+detHtml(REP))};
+ $('#bxl').onclick=()=>{if(!REP)return;if(typeof XLSX=='undefined')return alert('مكتبة الإكسيل لم تُحمَّل');const R=REP,A=[['تقرير الحجب من الامتحانات'],[sub(R)],[],['الليفل','عدد الطلاب','المحرومون','النسبة']];
+  R.levels.forEach(g=>A.push([g.lv,g.total,g.rows.length,pc(g.rows.length,g.total)]));A.push(['الإجمالي',R.tot,R.ban,pc(R.ban,R.tot)],[],['م','الطالب','الكود','الكلية','الليفل','غياب مسجَّل','غير مسجَّل','الغياب المحتسب','تواريخ الغياب المسجَّل']);
+  const D=[['الكود','الاسم','الليفل','التاريخ','اليوم']];
+  R.levels.filter(g=>g.rows.length).forEach(g=>{A.push(['الليفل '+g.lv+' — المحرومون '+g.rows.length+' من '+g.total]);g.rows.forEach((r,i)=>{A.push([i+1,r.s.name,r.s.code,r.s.college,g.lv,r.ab.length,r.un.length,r.cnt,r.ab.join(' | ')]);r.ab.forEach(d=>D.push([r.s.code,r.s.name,g.lv,d,evDayOf(d)]))})});
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(A),'Report');XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(D),'Absence days');XLSX.writeFile(wb,'exam_ban_'+R.f+'_'+R.t+'.xlsx')};
+}
