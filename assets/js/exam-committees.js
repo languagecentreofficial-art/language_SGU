@@ -2,6 +2,9 @@
 Object.assign(MAP,{'لجان الامتحان':'table'});
 Object.assign(DESC,{'لجان الامتحان':'توزيع الطلاب على لجان الامتحان وطباعة كشوف اللجان'});
 
+/* المبنى: كلاس يبدأ بـ H ثم رقم (H027) أو فيه ذكر طب الأسنان = كلية طب الأسنان، وما عدا ذلك (أرقام فقط أو صيدلة) = كلية الصيدلة */
+function examBuilding(place){const s=String(place||'').trim();return(/^(class\s*)?h[\s\-_]*\d+/i.test(s)||/dent|أسنان|اسنان/i.test(s))?'كلية طب الأسنان':'كلية الصيدلة'}
+
 async function examCommTab(b){
  if(!document.getElementById('sp-css'))document.head.insertAdjacentHTML('beforeend','<style id="sp-css">.perh2{display:flex;align-items:center;gap:8px;font-weight:700;color:#12307a;margin:16px 4px 8px;font-size:.92rem}.perh2 i{width:10px;height:10px;border-radius:50%;display:inline-block}.perh2 small{color:#5d6b8f;font-weight:600}.tm{padding:3px 10px;border-radius:8px;font-weight:700;color:#0a1a44}</style>');
  const adm=me().role=='admin',cap=s=>s.capacity||35,lv=x=>String(x||'').trim().toUpperCase(),tk=s=>fmt(s.start_time)+' – '+fmt(s.end_time),
@@ -74,13 +77,13 @@ async function examCommTab(b){
 
  /* ---------- كشوف اللجان (PDF / Excel) ---------- */
  const exDate=()=>$('#xd').value.trim(),dt=s=>exDate()||String(s.exam_date||'');
- const kashf=s=>{const A=EN[s.id]||[];return`<div style="page-break-after:always"><h3 style="text-align:center">كشف لجنة امتحان — ${esc(s.place)}</h3><table class="table"><tr><th>اليوم</th><td>${esc(s.day)}${dt(s)?' — '+esc(dt(s)):''}</td><th>الفترة</th><td><bdi dir="ltr">${tk(s)}</bdi></td></tr><tr><th>المراقب الأول</th><td>${esc(LN[s.lecturer_code]||'')}</td><th>المراقب الثاني</th><td>${esc(LN[s.proctor2_code]||'')}</td></tr><tr><th>عدد الطلاب</th><td>${A.length}</td><th>الليفل</th><td>${esc(s.level||'')}</td></tr><tr><th>المراقبون المساعدون</th><td colspan="3">${esc((HLP[s.id]||[]).join('، '))}</td></tr></table><table class="table"><thead><tr><th>م</th><th>اسم الطالب</th><th>الكود</th><th>الكلية</th><th>الليفل</th><th style="width:22%">التوقيع</th></tr></thead><tbody>${A.map((c,i)=>`<tr><td>${i+1}</td><td>${esc(ST[c]?.name)}</td><td>${esc(c)}</td><td>${esc(ST[c]?.college)}</td><td>${esc(ST[c]?.level)}</td><td></td></tr>`).join('')||'<tr><td colspan="6">لا يوجد طلاب</td></tr>'}</tbody></table></div>`};
+ const kashf=s=>{const A=EN[s.id]||[];return`<div style="page-break-after:always"><h3 style="text-align:center">كشف لجنة امتحان — ${esc(s.place)}</h3><table class="table"><tr><th>اليوم</th><td>${esc(s.day)}${dt(s)?' — '+esc(dt(s)):''}</td><th>الفترة</th><td><bdi dir="ltr">${tk(s)}</bdi></td></tr><tr><th>المراقب الأول</th><td>${esc(LN[s.lecturer_code]||'')}</td><th>المراقب الثاني</th><td>${esc(LN[s.proctor2_code]||'')}</td></tr><tr><th>عدد الطلاب</th><td>${A.length}</td><th>الليفل</th><td>${esc(s.level||'')}</td></tr><tr><th>المبنى</th><td colspan="3">${examBuilding(s.place)}</td></tr><tr><th>المراقبون المساعدون</th><td colspan="3">${esc((HLP[s.id]||[]).join('، '))}</td></tr></table><table class="table"><thead><tr><th>م</th><th>اسم الطالب</th><th>الكود</th><th>الكلية</th><th>الليفل</th><th style="width:22%">التوقيع</th></tr></thead><tbody>${A.map((c,i)=>`<tr><td>${i+1}</td><td>${esc(ST[c]?.name)}</td><td>${esc(c)}</td><td>${esc(ST[c]?.college)}</td><td>${esc(ST[c]?.level)}</td><td></td></tr>`).join('')||'<tr><td colspan="6">لا يوجد طلاب</td></tr>'}</tbody></table></div>`};
  const scope=()=>{const d=$('#xday').value,k=$('#xper').value;if(!d)throw new Error('اختر اليوم');return sl.filter(s=>s.day==d&&(!k||tk(s)==k)&&(EN[s.id]||[]).length).sort((x,y)=>fmt(x.start_time).localeCompare(fmt(y.start_time))||String(x.place).localeCompare(String(y.place),undefined,{numeric:true}))};
  const kashfPdf=L=>printReport('كشوف لجان الامتحان',L[0].day+(exDate()?' — '+exDate():'')+' | '+L.length+' لجنة',L.map(kashf).join(''));
  const kashfXls=L=>{if(typeof XLSX=='undefined')return alert('مكتبة الإكسيل لم تُحمَّل');const wb=XLSX.utils.book_new(),used=new Set();
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['اليوم','الفترة','اللجنة','الليفل','المراقب الأول','المراقب الثاني','عدد الطلاب','الحد'],...L.map(s=>[s.day,tk(s),s.place,s.level||'',LN[s.lecturer_code]||'',LN[s.proctor2_code]||'',(EN[s.id]||[]).length,cap(s)])]),'ملخص');
   L.forEach(s=>{let n=(fmt(s.start_time).replace(':','')+' '+s.place).replace(/[\[\]:*?\/\\]/g,'_').slice(0,28),i=1,nm=n;while(used.has(nm))nm=n.slice(0,26)+'_'+(++i);used.add(nm);
-   const A=EN[s.id]||[],rows=[['كشف لجنة امتحان — '+s.place],['اليوم',s.day+(dt(s)?' — '+dt(s):''),'الفترة',tk(s)],['المراقب الأول',LN[s.lecturer_code]||'','المراقب الثاني',LN[s.proctor2_code]||''],['المراقبون المساعدون',(HLP[s.id]||[]).join('، ')],['عدد الطلاب',A.length,'الليفل',s.level||''],[],['م','اسم الطالب','الكود','الكلية','الليفل','التوقيع'],...A.map((c,k)=>[k+1,ST[c]?.name||'',c,ST[c]?.college||'',ST[c]?.level||'',''])];
+   const A=EN[s.id]||[],rows=[['كشف لجنة امتحان — '+s.place],['اليوم',s.day+(dt(s)?' — '+dt(s):''),'الفترة',tk(s)],['المراقب الأول',LN[s.lecturer_code]||'','المراقب الثاني',LN[s.proctor2_code]||''],['المبنى',examBuilding(s.place)],['المراقبون المساعدون',(HLP[s.id]||[]).join('، ')],['عدد الطلاب',A.length,'الليفل',s.level||''],[],['م','اسم الطالب','الكود','الكلية','الليفل','التوقيع'],...A.map((c,k)=>[k+1,ST[c]?.name||'',c,ST[c]?.college||'',ST[c]?.level||'',''])];
    const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=[{wch:6},{wch:34},{wch:12},{wch:22},{wch:10},{wch:22}];XLSX.utils.book_append_sheet(wb,ws,nm)});
   wb.Workbook={Views:[{RTL:true}]};XLSX.writeFile(wb,'exam_committees_'+L[0].day+'.xlsx')};
 
@@ -96,7 +99,9 @@ async function examCommTab(b){
    <label>اختيار كلاسات معينة للتوزيع بينها (اختياري — بدون تحديد: ضبط كل قاعات الفترة على حدودها)</label><div id="bcl"></div>
    <div class="grid2"><div><label>الزيادة المسموحة عن الحد عند التوزيع على المحددة</label><input type="number" id="btl" min="0" value="3"></div><div><label>سعة الكلاس التجريبي</label><input type="number" id="btc" min="1" value="35"></div></div>
    <button class="btn" id="bpv" type="button">معاينة الضبط</button><div id="bres"></div><p class="note">الزيادة تُنقل أولاً إلى قاعات الفترة نفسها التي بها مكان (ويُفضَّل الليفل المطابق)، وعند امتلاء الكل تُنشأ كلاسات «كلاس تجريبي» يمكن إعادة تسميتها. التعديلات هنا لا تغيّر جداول الطلاب الحقيقية.</p></div>
-  <div class="card"><h3>إتاحة جدول الاختبارات للطلاب</h3><p class="note">عند الإتاحة تظهر للطالب أيقونة «جدول الاختبارات» ببيانات لجنته: اليوم، التاريخ، الوقت، الكلاس، والمبنى (كلاس به حرف H = كلية طب الأسنان، وغيره = كلية الصيدلة).</p><p>الحالة: <span id="vst">...</span></p><button class="btn" id="vbt" type="button">...</button>
+  <div class="card"><h3>الطلاب المسجلون في أكثر من لجنة</h3><p class="note">الطالب يجب أن يمتحن في لجنة واحدة. الفحص يعرض كل طالب له أكثر من لجنة مع اقتراح الإبقاء على اللجنة المطابقة لليفله (ثم الأبكر)، ويمكنك تغيير الاختيار. الإزالة تخص نسخة لجان الامتحان فقط ولا تمس جدول الطالب الحقيقي، وتُنزَّل نسخة احتياطية قبل الإزالة.</p><button class="btn" id="dsc" type="button">فحص الطلاب المكررين</button><div id="dres"></div></div>
+  
+<div class="card"><h3>إتاحة جدول الاختبارات للطلاب</h3><p class="note">عند الإتاحة تظهر للطالب أيقونة «جدول الاختبارات» ببيانات لجنته: اليوم، التاريخ، الوقت، الكلاس، والمبنى (كلاس به حرف H = كلية طب الأسنان، وغيره = كلية الصيدلة).</p><p>الحالة: <span id="vst">...</span></p><button class="btn" id="vbt" type="button">...</button>
   <label>تاريخ الامتحان لكل لجان يوم محدد</label><div class="evnav"><select id="dday">${D.map(d=>`<option>${d}</option>`).join('')}</select><input type="date" id="ddt"><button class="btn alt" id="dgo" type="button">تطبيق على اليوم</button></div></div>
   <div class="card"><h3>تحميل كشوف اللجان</h3><label>اليوم</label><select id="xday">${D.map(d=>`<option>${d}</option>`).join('')}</select><label>الفترة</label><select id="xper"></select><label>تاريخ الامتحان (يظهر في الكشوف، اختياري)</label><input id="xd" placeholder="مثال: 15/1/2027"><button class="btn" id="xpdf" type="button">PDF</button><button class="btn alt" id="xxls" type="button">Excel</button></div><div id="nv"></div><div id="g"></div>`;
   const fillP=(dayId,perId,all0)=>{const d=$(dayId).value;$(perId).innerHTML=(all0?'<option value="">اليوم كامل (كل الفترات)</option>':'')+keys(d).map(k=>`<option>${k}</option>`).join('')};
@@ -107,6 +112,23 @@ async function examCommTab(b){
   if($('#seed'))$('#seed').onclick=()=>seed().catch(e=>alert(e.message));
   $('#go').onclick=render;
   $('#xpdf').onclick=()=>{try{const L=scope();if(!L.length)return alert('لا توجد لجان بها طلاب في هذا النطاق');kashfPdf(L)}catch(e){alert(e.message)}};
+
+  const dayI=d=>{const i=DAYS.indexOf(d);return i<0?9:i};
+  const dupList=()=>{const M={};Object.entries(EN).forEach(([id,cs])=>cs.forEach(c=>(M[c]=M[c]||[]).push(+id)));
+   return Object.entries(M).filter(([c,a])=>a.length>1).map(([c,a])=>{const L=a.map(i=>sl.find(x=>x.id==i)).filter(Boolean).sort((x,y)=>dayI(x.day)-dayI(y.day)||fmt(x.start_time).localeCompare(fmt(y.start_time)));
+    const l0=lv(ST[c]?.level),best=L.find(x=>lv(x.level)==l0)||L[0];return{c,L,best}}).filter(x=>x.L.length>1).sort((x,y)=>String(ST[x.c]?.name||'').localeCompare(String(ST[y.c]?.name||''),'ar'))};
+  $('#dsc').onclick=()=>{const D=dupList();
+   $('#dres').innerHTML=D.length?`<div class="msg"><b>${D.length}</b> طالب مسجل في أكثر من لجنة.</div><div class="wrap"><table class="table"><tr><th>الطالب</th><th>الكود</th><th>الليفل</th><th>اللجنة التي يبقى فيها</th></tr>${D.map(x=>`<tr><td>${esc(ST[x.c]?.name)}</td><td>${esc(x.c)}</td><td>${esc(ST[x.c]?.level)}</td><td><select data-dk="${esc(x.c)}">${x.L.map(l=>`<option value="${l.id}" ${l.id==x.best.id?'selected':''}>${esc(l.day)} ${fmt(l.start_time)}-${fmt(l.end_time)} | ${esc(l.place)} | ${esc(l.level)}</option>`).join('')}</select></td></tr>`).join('')}</table></div><button class="btn" id="dfx" type="button">تطبيق وإزالة المكرر</button>`:'<div class="msg okmsg">✔ لا يوجد طالب مسجل في أكثر من لجنة</div>';
+   if($('#dfx'))$('#dfx').onclick=async()=>{try{
+    if(typeof XLSX=='undefined')return alert('مكتبة الإكسيل لم تُحمَّل، ولن يتم التنفيذ لأن النسخة الاحتياطية مطلوبة');
+    const keep={};document.querySelectorAll('select[data-dk]').forEach(s=>keep[s.dataset.dk]=+s.value);
+    const rm=[];D.forEach(x=>x.L.forEach(l=>{if(l.id!=keep[x.c])rm.push({c:x.c,l})}));
+    if(!rm.length)return;if(!confirm('سيتم إزالة '+rm.length+' تسكين مكرر من لجان الامتحان (نسخة احتياطية ستُنزَّل أولاً). متابعة؟'))return;
+    const w=XLSX.utils.book_new();XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet([['الكود','الاسم','اليوم','الوقت','الكلاس','رقم اللجنة'],...rm.map(r=>[r.c,ST[r.c]?.name||'',r.l.day,tk(r.l),r.l.place,r.l.id])]),'Removed');XLSX.writeFile(w,'exam_duplicates_removed_'+Date.now()+'.xlsx');
+    const by={};rm.forEach(r=>(by[r.l.id]=by[r.l.id]||[]).push(r.c));
+    for(const [id,cs] of Object.entries(by))for(const c of chunk(cs,100))await api(`exam_enrollments?slot_id=eq.${id}&student_code=${inList(c)}`,'DELETE');
+    await load();render();const left=dupList().length;
+    $('#dres').innerHTML=left?`<div class="msg"><b class="bad">✖ بقي ${left} طالب مكرر.</b> أعد الفحص.</div>`:`<div class="msg okmsg">✔ تمت إزالة ${rm.length} تسكين مكرر، وتحقق من قاعدة البيانات: لا يوجد طالب في أكثر من لجنة.</div>`}catch(e){alert(e.message)}}};
 
   const rv=async()=>{try{const [r]=await api('rules?key=eq.exam_committees_visible&select=value');return !!r&&+r.value==1}catch(e){return false}};
   const paintV=async()=>{const v=await rv();$('#vst').innerHTML=v?'<b class="ok">متاح للطلاب</b>':'<b class="bad">مخفي عن الطلاب</b>';$('#vbt').textContent=v?'إخفاء عن الطلاب':'إتاحة للطلاب'};paintV();
@@ -121,17 +143,17 @@ async function examCommTab(b){
 
  const view=()=>{const t=$('#q').value.trim().toLowerCase(),lc=$('#lc').value,fs=$('#fs').value,dd=sel.size?DAYS.filter(d=>sel.has(d)):DAYS;
   const by=new Set();if(t)Object.entries(EN).forEach(([id,cs])=>{if(cs.some(c=>String(c).toLowerCase()==t||String(ST[c]?.name||'').toLowerCase().includes(t)))by.add(+id)});
-  return sl.filter(s=>dd.includes(s.day)&&(!lc||s.lecturer_code==lc||s.proctor2_code==lc)&&(!fs||(fs=='1'&&(EN[s.id]||[]).length)||(fs=='0'&&!(EN[s.id]||[]).length)||(fs=='2'&&(EN[s.id]||[]).length>cap(s))||(fs=='3'&&!s.proctor2_code))&&(!t||by.has(s.id)||[s.place,s.level,LN[s.lecturer_code],LN[s.proctor2_code]].join(' ').toLowerCase().includes(t)))};
+  return sl.filter(s=>dd.includes(s.day)&&(!lc||s.lecturer_code==lc||s.proctor2_code==lc)&&(!fs||(fs=='1'&&(EN[s.id]||[]).length)||(fs=='0'&&!(EN[s.id]||[]).length)||(fs=='2'&&(EN[s.id]||[]).length>cap(s))||(fs=='3'&&!s.proctor2_code))&&(!t||by.has(s.id)||[s.place,s.level,LN[s.lecturer_code],LN[s.proctor2_code],(HLP[s.id]||[]).join(' ')].join(' ').toLowerCase().includes(t)))};
  const dayHtml=(d,L)=>{const A=L.filter(s=>s.day==d).sort((x,y)=>fmt(x.start_time).localeCompare(fmt(y.start_time))||fmt(x.end_time).localeCompare(fmt(y.end_time))||String(x.place).localeCompare(String(y.place),undefined,{numeric:true})),P=[];
   A.forEach(s=>{const k=tk(s);let g=P.find(x=>x.k==k);if(!g)P.push(g={k,a:[]});g.a.push(s)});
-  return`<div class="dayh" id="day-${DAYS.indexOf(d)}">${d}<small> — ${A.length} لجنة</small></div>`+P.map((g,i)=>{const c=PC[i%PC.length];return`<div class="perh2"><i style="background:${c}"></i>الفترة <bdi dir="ltr">${g.k}</bdi><small>${g.a.length} لجنة</small></div>`+g.a.map(s=>`<div class="srow" data-id="${s.id}" style="border-inline-start:6px solid ${c};background:${c}10"><b>كلاس ${esc(s.place)}</b>${s.trial?'<span class="pill">تجريبي</span>':''}<span class="tm" style="background:${c}26"><bdi dir="ltr">${tk(s)}</bdi></span><span class="pill">${esc(s.level)}</span>${pill(s)}<span>المراقب الأول: ${esc(LN[s.lecturer_code]||'بدون')}</span><span>المراقب الثاني: ${esc(LN[s.proctor2_code]||'بدون')}</span></div><div class="sbody" id="sb${s.id}" hidden></div>`).join('')}).join('')};
+  return`<div class="dayh" id="day-${DAYS.indexOf(d)}">${d}<small> — ${A.length} لجنة</small></div>`+P.map((g,i)=>{const c=PC[i%PC.length];return`<div class="perh2"><i style="background:${c}"></i>الفترة <bdi dir="ltr">${g.k}</bdi><small>${g.a.length} لجنة</small></div>`+g.a.map(s=>`<div class="srow" data-id="${s.id}" style="border-inline-start:6px solid ${c};background:${c}10"><b>كلاس ${esc(s.place)}</b>${s.trial?'<span class="pill">تجريبي</span>':''}<span class="tm" style="background:${c}26"><bdi dir="ltr">${tk(s)}</bdi></span><span class="pill">${esc(s.level)}</span>${pill(s)}<span>المراقب الأول: ${esc(LN[s.lecturer_code]||'بدون')}</span><span>المراقب الثاني: ${esc(LN[s.proctor2_code]||'بدون')}</span>${HLP[s.id]?`<span>المساعدون: ${esc(HLP[s.id].join('، '))}</span>`:''}<span class="pill">${examBuilding(s.place)}</span></div><div class="sbody" id="sb${s.id}" hidden></div>`).join('')}).join('')};
  const render=()=>{const L=view(),D=DAYS.filter(d=>L.some(s=>s.day==d));
   $('#nv').innerHTML=D.length>1?`<div class="card"><h3>انتقال سريع</h3>${D.map(d=>`<a class="chip" href="#day-${DAYS.indexOf(d)}">${d}</a>`).join('')}</div>`:'';
   $('#g').innerHTML=D.map(d=>dayHtml(d,L)).join('')||'<div class="msg">لا توجد لجان مطابقة</div>';
   document.querySelectorAll('#g .srow').forEach(r=>r.onclick=()=>{const id=+r.dataset.id,x=$('#sb'+id);x.hidden=!x.hidden;x.hidden?openSet.delete(id):(openSet.add(id),openC(id))});
   openSet.forEach(id=>{const x=$('#sb'+id);if(x){x.hidden=false;openC(id)}else openSet.delete(id)})};
  const openC=id=>{const s=sl.find(x=>x.id==id),box=$('#sb'+id);if(!s||!box)return;const A=EN[id]||[],same=sl.filter(x=>x.id!=id&&x.day==s.day&&tk(x)==tk(s));
-  box.innerHTML=`<div class="grid2"><div><label>المراقب الأول</label>${lecSel('data-p1',id,s.lecturer_code)}</div><div><label>المراقب الثاني</label>${lecSel('data-p2',id,s.proctor2_code)}</div>${adm?`<div><label>الحد الأقصى للطلاب</label><input type="number" min="1" data-cap="${id}" value="${cap(s)}"></div>`:''}<div><label>عدد الطلاب</label><b ${A.length>cap(s)?'class="bad"':''}>${A.length} / ${cap(s)}</b></div></div>
+  box.innerHTML=`<div class="grid2"><div><label>المراقب الأول</label>${lecSel('data-p1',id,s.lecturer_code)}</div><div><label>المراقب الثاني</label>${lecSel('data-p2',id,s.proctor2_code)}</div>${adm?`<div><label>الحد الأقصى للطلاب</label><input type="number" min="1" data-cap="${id}" value="${cap(s)}"></div>`:''}<div><label>عدد الطلاب</label><b ${A.length>cap(s)?'class="bad"':''}>${A.length} / ${cap(s)}</b></div><div><label>المراقبون المساعدون</label><b>${esc((HLP[s.id]||[]).join('، ')||'—')}</b></div><div><label>المبنى</label><b>${examBuilding(s.place)}</b></div></div>
   <div class="grid2"><div><label>اسم الكلاس</label><input data-sp="${id}" value="${esc(s.place)}"></div><div><label>الليفل</label><input data-sv="${id}" value="${esc(s.level)}"></div><div><button type="button" class="btn" data-ss="${id}">حفظ الاسم والليفل</button><button type="button" class="btn alt" data-k1="${id}">كشف اللجنة PDF</button>${adm&&!A.length?`<button type="button" class="btn no" data-del="${id}">حذف اللجنة</button>`:''}</div></div>
   <div class="grid2"><div><label>نقل الطلاب المحددين إلى (نفس اليوم والفترة)</label><select id="bs${id}"><option value="">اختر لجنة...</option>${same.map(x=>`<option value="${x.id}">${esc(x.place)} (${(EN[x.id]||[]).length}/${cap(x)})</option>`).join('')}</select></div><div><button type="button" class="btn" data-mv="${id}">نقل المحددين</button></div></div>
   <div class="wrap"><table class="table"><tr><th><input type="checkbox" data-all="${id}"></th><th>الاسم</th><th>الكود</th><th>الكلية</th><th>الليفل</th></tr>${A.map(c=>`<tr><td><input type="checkbox" class="sk" data-s2="${id}" value="${esc(c)}"></td><td>${esc(ST[c]?.name)}</td><td>${esc(c)}</td><td>${esc(ST[c]?.college)}</td><td>${esc(ST[c]?.level)}</td></tr>`).join('')||'<tr><td colspan="5">لا يوجد طلاب</td></tr>'}</table></div>`};
@@ -158,7 +180,7 @@ async function examCommTab(b){
 Object.assign(MAP,{'المراقبون المساعدون':'users'});
 Object.assign(DESC,{'المراقبون المساعدون':'إضافة المراقبين المنتدبين وتسكينهم عشوائياً على لجان الامتحان وطباعة تقريرهم'});
 async function examHelpersTab(b){
- const tk=s=>fmt(s.start_time)+' – '+fmt(s.end_time),bld=p=>/h/i.test(String(p||''))?'كلية طب الأسنان':'كلية الصيدلة',
+ const tk=s=>fmt(s.start_time)+' – '+fmt(s.end_time),bld=examBuilding,
   chunk=(a,n)=>{const r=[];for(let i=0;i<a.length;i+=n)r.push(a.slice(i,i+n));return r},
   shuffle=a=>{const x=a.slice();for(let i=x.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[x[i],x[j]]=[x[j],x[i]]}return x},
   byPlace=(x,y)=>String(x.place).localeCompare(String(y.place),undefined,{numeric:true}),
@@ -173,7 +195,9 @@ async function examHelpersTab(b){
  const draw=()=>{
   const P=periods(),days=[...new Set(P.map(p=>p.day))],cnt={};AS.forEach(a=>cnt[a.helper_id]=(cnt[a.helper_id]||0)+1);
   const cols=[...new Set(H.map(h=>h.college))].sort((x,y)=>x.localeCompare(y,'ar'));
+  const CF=conflicts();
   b.innerHTML=`<div>
+  ${CF.length?`<div class="card"><div class="msg"><b class="bad">⚠ تم اكتشاف ${CF.length} تكليف متعارض:</b> مراقب مسكَّن في أكثر من لجنة في وقت متداخل.<br><small>${CF.slice(0,8).map(c=>esc((HM()[c.hid]?.name||'')+': '+c.keep.day+' '+tk(c.keep)+' كلاس '+c.keep.place+' ⟷ كلاس '+c.drop.place)).join('<br>')}</small></div><button class="btn" id="cfx" type="button">إصلاح التعارضات تلقائياً</button></div>`:''}
   <div class="card"><h3>${editId?'تعديل مراقب مساعد':'إضافة مراقب مساعد'}</h3>
    <label>الاسم</label><input id="hn"><label>الكلية التابع لها (المنتدب منها)</label><input id="hc" list="hcl" placeholder="مثال: حاسبات"><datalist id="hcl">${cols.map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
    <label>رقم الهاتف (اختياري)</label><input id="hp">
@@ -197,31 +221,54 @@ async function examHelpersTab(b){
    try{if(editId)await api('exam_helpers?id=eq.'+editId,'PATCH',row);else await api('exam_helpers','POST',row,'return=minimal');editId=null;await load();draw()}catch(e){alert(e.message)}};
   b.querySelectorAll('[data-e]').forEach(k=>k.onclick=()=>{editId=+k.dataset.e;draw();scrollTo(0,0)});
   b.querySelectorAll('[data-x]').forEach(k=>k.onclick=async()=>{const h=H.find(x=>x.id==k.dataset.x);if(!confirm('حذف '+h.name+' وكل تكليفاته؟'))return;try{await api('exam_helpers?id=eq.'+h.id,'DELETE');await load();draw()}catch(e){alert(e.message)}});
-  $('#aas').onclick=assign;
+  $('#aas').onclick=assign;if($('#cfx'))$('#cfx').onclick=fixConf;
   $('#rpd').onclick=()=>{const R=repData($('#rd').value);if(!R.rows.length)return alert('لا توجد تكليفات');printReport('تقرير المراقبين المساعدين',($('#rd').value||'كل الأيام')+' | '+R.rows.length+' تكليف',repHtml(R))};
   $('#rxl').onclick=()=>{const R=repData($('#rd').value);if(!R.rows.length)return alert('لا توجد تكليفات');repXls(R)}};
 
- /* ---------- التسكين ---------- */
+ /* ---------- أدوات الوقت والتعارض ---------- */
+ const mm=x=>{const [h,m]=String(x).slice(0,5).split(':');return +h*60+ +m},ivl=s=>({d:s.day,a:mm(s.start_time),z:mm(s.end_time)}),ovl=(x,y)=>x.d==y.d&&x.a<y.z&&y.a<x.z;
+ const availOK=(h,s)=>{const v=ivl(s);return(h.avail||[]).some(k=>{const [d,tt]=String(k).split('|'),q=String(tt||'').split('–').map(x=>x.trim());return d==s.day&&q.length==2&&mm(q[0])<v.z&&v.a<mm(q[1])})};
+ const conflicts=()=>{const S=SM(),by={},out=[];AS.forEach(a=>{if(S[a.slot_id])(by[a.helper_id]=by[a.helper_id]||[]).push(S[a.slot_id])});
+  Object.entries(by).forEach(([hid,L])=>{L.sort((x,y)=>dIdx(x.day)-dIdx(y.day)||mm(x.start_time)-mm(y.start_time)||x.id-y.id);const kept=[];L.forEach(s=>{const c=kept.find(k=>ovl(ivl(k),ivl(s)));if(c)out.push({hid:+hid,keep:c,drop:s});else kept.push(s)})});return out};
+ const backupAS=()=>{if(typeof XLSX=='undefined')return false;const S=SM(),Hm=HM(),w=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet([['المراقب','الكلية','اليوم','من','إلى','الكلاس'],...AS.map(a=>{const h=Hm[a.helper_id],s=S[a.slot_id];return[h?.name||'',h?.college||'',s?.day||'',s?fmt(s.start_time):'',s?fmt(s.end_time):'',s?.place||'']})]),'Backup');XLSX.writeFile(w,'helpers_assign_backup_'+Date.now()+'.xlsx');return true};
+
+ /* ---------- التسكين (لا يُسكَّن مراقب في لجنتين متداخلتين في الوقت) ---------- */
  const assign=async()=>{
   const dsel=$('#ad').value,per=Math.max(1,Math.floor(+$('#an').value||1)),P=periods().filter(p=>!dsel||p.day==dsel);
   if(!P.length)return alert('لا توجد فترات');if(!H.length)return alert('أضف مراقبين أولاً');
-  const replaced=new Set(),plan=[],short=[],load={};H.forEach(h=>load[h.id]=0);
+  const S=SM(),replaced=new Set(),plan=[],short=[],load={},IV={};H.forEach(h=>{load[h.id]=0;IV[h.id]=[]});
   P.forEach(p=>sl.filter(s=>s.day==p.day&&tk(s)==p.k).forEach(s=>replaced.add(s.id)));
-  AS.forEach(a=>{if(!replaced.has(a.slot_id))load[a.helper_id]=(load[a.helper_id]||0)+1});
-  P.forEach(p=>{const cs=sl.filter(s=>s.day==p.day&&tk(s)==p.k&&(N[s.id]||0)>0).sort(byPlace),used=new Set(),pool=shuffle(H.filter(h=>(h.avail||[]).includes(p.key)));
-   for(let r=0;r<per;r++)cs.forEach(s=>{const c=pool.filter(h=>!used.has(h.id)).sort((x,y)=>load[x.id]-load[y.id])[0];
-    if(!c){short.push(`${p.day} ${p.k} — ${s.place}`);return}used.add(c.id);load[c.id]++;plan.push({helper_id:c.id,slot_id:s.id})})});
-  const sc=periods().filter(p=>P.includes(p)).length;
+  AS.forEach(a=>{if(replaced.has(a.slot_id)||!S[a.slot_id]||!IV[a.helper_id])return;IV[a.helper_id].push(ivl(S[a.slot_id]));load[a.helper_id]++});
+  P.forEach(p=>{const cs=sl.filter(s=>s.day==p.day&&tk(s)==p.k&&(N[s.id]||0)>0).sort(byPlace),pool=shuffle(H);
+   for(let r=0;r<per;r++)cs.forEach(s=>{const v=ivl(s),c=pool.filter(h=>availOK(h,s)&&!IV[h.id].some(x=>ovl(x,v))).sort((x,y)=>load[x.id]-load[y.id])[0];
+    if(!c){short.push(`${p.day} ${p.k} — ${s.place}`);return}IV[c.id].push(v);load[c.id]++;plan.push({helper_id:c.id,slot_id:s.id})})});
   if(!plan.length)return alert('لا يوجد مراقبون متاحون للفترات المحددة أو لا توجد لجان بها طلاب');
-  if(!confirm(`سيتم تسكين ${plan.length} تكليف في ${sc} فترة${short.length?` (يوجد نقص: ${short.length} موضع بلا مراقب)`:''}، واستبدال التسكين السابق لهذه الفترات. متابعة؟`))return;
+  if(!confirm(`سيتم تسكين ${plan.length} تكليف في ${P.length} فترة${short.length?` (يوجد نقص: ${short.length} موضع بلا مراقب)`:''}، واستبدال التسكين السابق لهذه الفترات فقط (بعد تنزيل نسخة احتياطية). متابعة؟`))return;
   const k=$('#aas');k.disabled=true;
-  try{const ids=[...replaced];for(const c of chunk(ids,100))await api('exam_helper_assign?slot_id=in.('+c.join(',')+')','DELETE');
+  try{backupAS();const ids=[...replaced];for(const c of chunk(ids,100))await api('exam_helper_assign?slot_id=in.('+c.join(',')+')','DELETE');
    for(const c of chunk(plan,300))await api('exam_helper_assign?on_conflict=helper_id,slot_id','POST',c,'resolution=merge-duplicates,return=minimal');
-   await load();const got=AS.filter(a=>replaced.has(a.slot_id)).length;draw();
-   $('#ares').innerHTML=`<div class="msg ${got==plan.length?'okmsg':''}">${got==plan.length?'✔ تم التسكين وتحقق من قاعدة البيانات':'✖ تنبيه: المسجَّل '+got+' من '+plan.length}: ${got} تكليف.</div>${short.length?`<div class="msg"><b>مواضع بلا مراقب متاح (${short.length}):</b><br>${short.map(esc).join('<br>')}</div>`:''}`}
+   await load();const got=AS.filter(a=>replaced.has(a.slot_id)).length,cf=conflicts().length;draw();
+   $('#ares').innerHTML=`<div class="msg ${got==plan.length&&!cf?'okmsg':''}">${got==plan.length&&!cf?'✔ تم التسكين وتحقق من قاعدة البيانات: '+got+' تكليف بلا أي تعارض في الأوقات.':'✖ تنبيه: المسجَّل '+got+' من '+plan.length+(cf?'، ويوجد '+cf+' تعارض':'')}</div>${short.length?`<div class="msg"><b>مواضع بلا مراقب متاح (${short.length}):</b><br>${short.map(esc).join('<br>')}</div>`:''}`}
   catch(e){alert(e.message);k.disabled=false}};
 
- /* ---------- التقرير ---------- */
+ /* ---------- إصلاح التعارضات الموجودة ---------- */
+ const fixConf=async()=>{const C=conflicts();if(!C.length)return;
+  if(typeof XLSX=='undefined')return alert('مكتبة الإكسيل لم تُحمَّل، ولن يتم الإصلاح لأن النسخة الاحتياطية مطلوبة');
+  if(!confirm(`يوجد ${C.length} تكليف متعارض (مراقب في لجنتين في وقت متداخل). سيُبقى أول تكليف لكل مراقب ويُستبدل المتعارض بمراقب متاح غير مشغول، فإن لم يوجد يُترك الموضع بلا مراقب. ستُنزَّل نسخة احتياطية أولاً. متابعة؟`))return;
+  try{backupAS();const S=SM(),drop=new Set(C.map(c=>c.hid+'|'+c.drop.id)),IV={},load={};H.forEach(h=>{IV[h.id]=[];load[h.id]=0});
+   AS.forEach(a=>{if(drop.has(a.helper_id+'|'+a.slot_id)||!S[a.slot_id]||!IV[a.helper_id])return;IV[a.helper_id].push(ivl(S[a.slot_id]));load[a.helper_id]++});
+   const adds=[],lost=[];
+   C.forEach(c=>{const v=ivl(c.drop),cand=shuffle(H.filter(h=>h.id!=c.hid&&availOK(h,c.drop)&&!IV[h.id].some(x=>ovl(x,v)))).sort((x,y)=>load[x.id]-load[y.id])[0];
+    if(cand){IV[cand.id].push(v);load[cand.id]++;adds.push({helper_id:cand.id,slot_id:c.drop.id})}else lost.push(c)});
+   for(const c of C)await api(`exam_helper_assign?helper_id=eq.${c.hid}&slot_id=eq.${c.drop.id}`,'DELETE');
+   for(const c of chunk(adds,300))await api('exam_helper_assign?on_conflict=helper_id,slot_id','POST',c,'resolution=merge-duplicates,return=minimal');
+   await load();const left=conflicts().length;draw();
+   $('#ares').innerHTML=`<div class="msg ${left?'':'okmsg'}">${left?'✖ بقي '+left+' تعارض':'✔ تم إصلاح كل التعارضات وتحقق من قاعدة البيانات'}. استُبدل ${adds.length} تكليف بمراقب آخر${lost.length?'، وبقي '+lost.length+' موضع بلا مراقب لعدم توفر مراقب متاح':''}.</div>${lost.length?`<div class="msg"><b>مواضع تحتاج مراقباً:</b><br>${lost.map(c=>esc(c.drop.day+' '+tk(c.drop)+' — '+c.drop.place)).join('<br>')}</div>`:''}`}
+  catch(e){alert(e.message)}};
+
+ 
+/* ---------- التقرير ---------- */
  const repData=day=>{const S=SM(),Hm=HM(),rows=AS.map(a=>({h:Hm[a.helper_id],s:S[a.slot_id]})).filter(x=>x.h&&x.s&&(!day||x.s.day==day))
    .sort((x,y)=>x.h.college.localeCompare(y.h.college,'ar')||x.h.name.localeCompare(y.h.name,'ar')||dIdx(x.s.day)-dIdx(y.s.day)||fmt(x.s.start_time).localeCompare(fmt(y.s.start_time)));
   const G=new Map();rows.forEach(r=>{if(!G.has(r.h.college))G.set(r.h.college,[]);G.get(r.h.college).push(r)});return{rows,G}};
