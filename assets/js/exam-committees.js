@@ -197,6 +197,7 @@ async function examHelpersTab(b){
   const cols=[...new Set(H.map(h=>h.college))].sort((x,y)=>x.localeCompare(y,'ar'));
   const CF=conflicts();
   b.innerHTML=`<div>
+  <div class="card"><h3>فحص تعارض المراقبين <small style="color:#5d6b8f">(إصدار 3)</small></h3><p class="note">يفحص هل يوجد مراقب مسكَّن في لجنتين متداخلتين في الوقت في نفس اليوم.</p><button class="btn alt" id="cfc" type="button">فحص التعارضات الآن</button><div id="cfr"></div></div>
   ${CF.length?`<div class="card"><div class="msg"><b class="bad">⚠ تم اكتشاف ${CF.length} تكليف متعارض:</b> مراقب مسكَّن في أكثر من لجنة في وقت متداخل.<br><small>${CF.slice(0,8).map(c=>esc((HM()[c.hid]?.name||'')+': '+c.keep.day+' '+tk(c.keep)+' كلاس '+c.keep.place+' ⟷ كلاس '+c.drop.place)).join('<br>')}</small></div><button class="btn" id="cfx" type="button">إصلاح التعارضات تلقائياً</button></div>`:''}
   <div class="card"><h3>${editId?'تعديل مراقب مساعد':'إضافة مراقب مساعد'}</h3>
    <label>الاسم</label><input id="hn"><label>الكلية التابع لها (المنتدب منها)</label><input id="hc" list="hcl" placeholder="مثال: حاسبات"><datalist id="hcl">${cols.map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
@@ -222,6 +223,7 @@ async function examHelpersTab(b){
   b.querySelectorAll('[data-e]').forEach(k=>k.onclick=()=>{editId=+k.dataset.e;draw();scrollTo(0,0)});
   b.querySelectorAll('[data-x]').forEach(k=>k.onclick=async()=>{const h=H.find(x=>x.id==k.dataset.x);if(!confirm('حذف '+h.name+' وكل تكليفاته؟'))return;try{await api('exam_helpers?id=eq.'+h.id,'DELETE');await load();draw()}catch(e){alert(e.message)}});
   $('#aas').onclick=assign;if($('#cfx'))$('#cfx').onclick=fixConf;
+  $('#cfc').onclick=()=>{const C=conflicts();$('#cfr').innerHTML=C.length?`<div class="msg"><b class="bad">⚠ ${C.length} تكليف متعارض.</b> أعد تحميل التبويب لظهور زر الإصلاح، أو اضغط الزر أدناه.</div><button class="btn" id="cfx2" type="button">إصلاح التعارضات تلقائياً</button>`:'<div class="msg okmsg">✔ لا يوجد أي مراقب مسكَّن في لجنتين متداخلتين في الوقت.</div>';if($('#cfx2'))$('#cfx2').onclick=fixConf};
   $('#rpd').onclick=()=>{const R=repData($('#rd').value);if(!R.rows.length)return alert('لا توجد تكليفات');printReport('تقرير المراقبين المساعدين',($('#rd').value||'كل الأيام')+' | '+R.rows.length+' تكليف',repHtml(R))};
   $('#rxl').onclick=()=>{const R=repData($('#rd').value);if(!R.rows.length)return alert('لا توجد تكليفات');repXls(R)}};
 
