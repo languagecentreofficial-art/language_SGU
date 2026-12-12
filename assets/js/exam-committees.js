@@ -195,9 +195,10 @@ async function examHelpersTab(b){
  const draw=()=>{
   const P=periods(),days=[...new Set(P.map(p=>p.day))],cnt={};AS.forEach(a=>cnt[a.helper_id]=(cnt[a.helper_id]||0)+1);
   const cols=[...new Set(H.map(h=>h.college))].sort((x,y)=>x.localeCompare(y,'ar'));
-  const CF=conflicts();
+  const CF=conflicts(),DH=dupHelpers();
   b.innerHTML=`<div>
-  <div class="card"><h3>فحص تعارض المراقبين <small style="color:#5d6b8f">(إصدار 3)</small></h3><p class="note">يفحص هل يوجد مراقب مسكَّن في لجنتين متداخلتين في الوقت في نفس اليوم.</p><button class="btn alt" id="cfc" type="button">فحص التعارضات الآن</button><div id="cfr"></div></div>
+  <div class="card"><h3>فحص تعارض المراقبين <small style="color:#5d6b8f">(إصدار 4)</small></h3><p class="note">يفحص هل يوجد مراقب مسكَّن في لجنتين متداخلتين في الوقت في نفس اليوم.</p><button class="btn alt" id="cfc" type="button">فحص التعارضات الآن</button><div id="cfr"></div></div>
+  ${DH.length?`<div class="card"><div class="msg"><b class="bad">⚠ يوجد ${DH.length} مراقب مضاف أكثر من مرة (نفس الاسم والكلية):</b> ${DH.slice(0,8).map(g=>esc(g[0].name+' ('+g.length+' سجلات)')).join('، ')}.<br>هذا هو سبب ظهور نفس المراقب في أكثر من لجنة في نفس الوقت.</div><button class="btn" id="dhm" type="button">دمج المراقبين المكررين</button></div>`:''}
   ${CF.length?`<div class="card"><div class="msg"><b class="bad">⚠ تم اكتشاف ${CF.length} تكليف متعارض:</b> مراقب مسكَّن في أكثر من لجنة في وقت متداخل.<br><small>${CF.slice(0,8).map(c=>esc((HM()[c.hid]?.name||'')+': '+c.keep.day+' '+tk(c.keep)+' كلاس '+c.keep.place+' ⟷ كلاس '+c.drop.place)).join('<br>')}</small></div><button class="btn" id="cfx" type="button">إصلاح التعارضات تلقائياً</button></div>`:''}
   <div class="card"><h3>${editId?'تعديل مراقب مساعد':'إضافة مراقب مساعد'}</h3>
    <label>الاسم</label><input id="hn"><label>الكلية التابع لها (المنتدب منها)</label><input id="hc" list="hcl" placeholder="مثال: حاسبات"><datalist id="hcl">${cols.map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
@@ -222,29 +223,49 @@ async function examHelpersTab(b){
    try{if(editId)await api('exam_helpers?id=eq.'+editId,'PATCH',row);else await api('exam_helpers','POST',row,'return=minimal');editId=null;await load();draw()}catch(e){alert(e.message)}};
   b.querySelectorAll('[data-e]').forEach(k=>k.onclick=()=>{editId=+k.dataset.e;draw();scrollTo(0,0)});
   b.querySelectorAll('[data-x]').forEach(k=>k.onclick=async()=>{const h=H.find(x=>x.id==k.dataset.x);if(!confirm('حذف '+h.name+' وكل تكليفاته؟'))return;try{await api('exam_helpers?id=eq.'+h.id,'DELETE');await load();draw()}catch(e){alert(e.message)}});
-  $('#aas').onclick=assign;if($('#cfx'))$('#cfx').onclick=fixConf;
-  $('#cfc').onclick=()=>{const C=conflicts();$('#cfr').innerHTML=C.length?`<div class="msg"><b class="bad">⚠ ${C.length} تكليف متعارض.</b> أعد تحميل التبويب لظهور زر الإصلاح، أو اضغط الزر أدناه.</div><button class="btn" id="cfx2" type="button">إصلاح التعارضات تلقائياً</button>`:'<div class="msg okmsg">✔ لا يوجد أي مراقب مسكَّن في لجنتين متداخلتين في الوقت.</div>';if($('#cfx2'))$('#cfx2').onclick=fixConf};
+  $('#aas').onclick=assign;if($('#cfx'))$('#cfx').onclick=fixConf;if($('#dhm'))$('#dhm').onclick=mergeH;
+  $('#cfc').onclick=()=>{const C=conflicts(),DD=dupHelpers();$('#cfr').innerHTML=(DD.length?`<div class="msg"><b class="bad">⚠ يوجد ${DD.length} مراقب مكرر بالاسم والكلية.</b> أعد فتح التبويب لظهور زر الدمج.</div>`:'')+(C.length?`<div class="msg"><b class="bad">⚠ ${C.length} تكليف متعارض.</b> أعد تحميل التبويب لظهور زر الإصلاح، أو اضغط الزر أدناه.</div><button class="btn" id="cfx2" type="button">إصلاح التعارضات تلقائياً</button>`:'<div class="msg okmsg">✔ لا يوجد أي شخص مسكَّن في لجنتين متداخلتين في الوقت.</div>');if($('#cfx2'))$('#cfx2').onclick=fixConf};
   $('#rpd').onclick=()=>{const R=repData($('#rd').value);if(!R.rows.length)return alert('لا توجد تكليفات');printReport('تقرير المراقبين المساعدين',($('#rd').value||'كل الأيام')+' | '+R.rows.length+' تكليف',repHtml(R))};
   $('#rxl').onclick=()=>{const R=repData($('#rd').value);if(!R.rows.length)return alert('لا توجد تكليفات');repXls(R)}};
 
- /* ---------- أدوات الوقت والتعارض ---------- */
+ /* ---------- أدوات الوقت والتعارض (الشخص = الاسم + الكلية، فلا يفلت المراقب المكرر بسجلات متعددة) ---------- */
+ const nrm=s=>String(s||'').normalize('NFKD').replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/\s+/g,' ').trim().toLowerCase();
+ const PK=h=>nrm(h.name)+'|'+nrm(h.college);
  const mm=x=>{const [h,m]=String(x).slice(0,5).split(':');return +h*60+ +m},ivl=s=>({d:s.day,a:mm(s.start_time),z:mm(s.end_time)}),ovl=(x,y)=>x.d==y.d&&x.a<y.z&&y.a<x.z;
  const availOK=(h,s)=>{const v=ivl(s);return(h.avail||[]).some(k=>{const [d,tt]=String(k).split('|'),q=String(tt||'').split('–').map(x=>x.trim());return d==s.day&&q.length==2&&mm(q[0])<v.z&&v.a<mm(q[1])})};
- const conflicts=()=>{const S=SM(),by={},out=[];AS.forEach(a=>{if(S[a.slot_id])(by[a.helper_id]=by[a.helper_id]||[]).push(S[a.slot_id])});
-  Object.entries(by).forEach(([hid,L])=>{L.sort((x,y)=>dIdx(x.day)-dIdx(y.day)||mm(x.start_time)-mm(y.start_time)||x.id-y.id);const kept=[];L.forEach(s=>{const c=kept.find(k=>ovl(ivl(k),ivl(s)));if(c)out.push({hid:+hid,keep:c,drop:s});else kept.push(s)})});return out};
+ const dupHelpers=()=>{const G={};H.forEach(h=>(G[PK(h)]=G[PK(h)]||[]).push(h));return Object.values(G).filter(a=>a.length>1)};
+ const conflicts=()=>{const S=SM(),Hm=HM(),by={},out=[];AS.forEach(a=>{const h=Hm[a.helper_id];if(S[a.slot_id]&&h)(by[PK(h)]=by[PK(h)]||[]).push({s:S[a.slot_id],hid:a.helper_id})});
+  Object.entries(by).forEach(([pk,L])=>{L.sort((x,y)=>dIdx(x.s.day)-dIdx(y.s.day)||mm(x.s.start_time)-mm(y.s.start_time)||x.s.id-y.s.id||x.hid-y.hid);const kept=[];
+   L.forEach(x=>{const c=kept.find(k=>ovl(ivl(k.s),ivl(x.s)));if(c)out.push({hid:x.hid,pk,keep:c.s,drop:x.s});else kept.push(x)})});return out};
  const backupAS=()=>{if(typeof XLSX=='undefined')return false;const S=SM(),Hm=HM(),w=XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet([['المراقب','الكلية','اليوم','من','إلى','الكلاس'],...AS.map(a=>{const h=Hm[a.helper_id],s=S[a.slot_id];return[h?.name||'',h?.college||'',s?.day||'',s?fmt(s.start_time):'',s?fmt(s.end_time):'',s?.place||'']})]),'Backup');XLSX.writeFile(w,'helpers_assign_backup_'+Date.now()+'.xlsx');return true};
+  XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet([['المراقب','الكلية','رقم السجل','اليوم','من','إلى','الكلاس'],...AS.map(a=>{const h=Hm[a.helper_id],s=S[a.slot_id];return[h?.name||'',h?.college||'',a.helper_id,s?.day||'',s?fmt(s.start_time):'',s?fmt(s.end_time):'',s?.place||'']})]),'Backup');
+  XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet([['رقم السجل','الاسم','الكلية','الهاتف','الفترات المتاحة'],...H.map(h=>[h.id,h.name,h.college,h.phone||'',(h.avail||[]).join(' ; ')])]),'Helpers');XLSX.writeFile(w,'helpers_backup_'+Date.now()+'.xlsx');return true};
 
- /* ---------- التسكين (لا يُسكَّن مراقب في لجنتين متداخلتين في الوقت) ---------- */
+ /* ---------- دمج المراقبين المكررين (نفس الاسم والكلية) ---------- */
+ const mergeH=async()=>{const D=dupHelpers();if(!D.length)return;
+  if(typeof XLSX=='undefined')return alert('مكتبة الإكسيل لم تُحمَّل، ولن يتم الدمج لأن النسخة الاحتياطية مطلوبة');
+  if(!confirm(`يوجد ${D.length} مراقب مكرر (نفس الاسم والكلية) بإجمالي ${D.reduce((n,g)=>n+g.length-1,0)} سجل زائد. سيُدمج كل مكرر في سجل واحد: تُجمع فتراته المتاحة وتنتقل تكليفاته إليه، ثم يُحذف السجل الزائد. ستُنزَّل نسخة احتياطية أولاً. متابعة؟`))return;
+  try{backupAS();const extra=[];
+   for(const g of D){g.sort((x,y)=>x.id-y.id);const keep=g[0],others=g.slice(1),oi=new Set(others.map(o=>o.id)),av=[...new Set(g.flatMap(h=>h.avail||[]))],ph=g.map(h=>h.phone).find(Boolean)||null;
+    await api('exam_helpers?id=eq.'+keep.id,'PATCH',{avail:av,phone:ph});
+    const mv=AS.filter(a=>oi.has(a.helper_id)).map(a=>({helper_id:keep.id,slot_id:a.slot_id}));
+    for(const c of chunk(mv,300))await api('exam_helper_assign?on_conflict=helper_id,slot_id','POST',c,'resolution=merge-duplicates,return=minimal');
+    others.forEach(o=>extra.push(o.id))}
+   for(const c of chunk(extra,100))await api('exam_helpers?id=in.('+c.join(',')+')','DELETE');
+   await load();const cf=conflicts().length,dh=dupHelpers().length;draw();
+   $('#ares').innerHTML=`<div class="msg ${dh?'':'okmsg'}">${dh?'✖ بقي '+dh+' مراقب مكرر':'✔ تم دمج المراقبين المكررين وتحقق من قاعدة البيانات'}.${cf?` ظهر الآن <b>${cf}</b> تكليف متعارض لنفس الشخص، اضغط «إصلاح التعارضات تلقائياً» أعلاه.`:''}</div>`}
+  catch(e){alert(e.message)}};
+
+ /* ---------- التسكين (لا يُسكَّن الشخص في لجنتين متداخلتين في الوقت) ---------- */
  const assign=async()=>{
   const dsel=$('#ad').value,per=Math.max(1,Math.floor(+$('#an').value||1)),P=periods().filter(p=>!dsel||p.day==dsel);
   if(!P.length)return alert('لا توجد فترات');if(!H.length)return alert('أضف مراقبين أولاً');
-  const S=SM(),replaced=new Set(),plan=[],short=[],load={},IV={};H.forEach(h=>{load[h.id]=0;IV[h.id]=[]});
+  const S=SM(),Hm=HM(),replaced=new Set(),plan=[],short=[],load={},IV={};H.forEach(h=>{load[PK(h)]=0;IV[PK(h)]=[]});
   P.forEach(p=>sl.filter(s=>s.day==p.day&&tk(s)==p.k).forEach(s=>replaced.add(s.id)));
-  AS.forEach(a=>{if(replaced.has(a.slot_id)||!S[a.slot_id]||!IV[a.helper_id])return;IV[a.helper_id].push(ivl(S[a.slot_id]));load[a.helper_id]++});
+  AS.forEach(a=>{const h=Hm[a.helper_id];if(replaced.has(a.slot_id)||!S[a.slot_id]||!h)return;IV[PK(h)].push(ivl(S[a.slot_id]));load[PK(h)]++});
   P.forEach(p=>{const cs=sl.filter(s=>s.day==p.day&&tk(s)==p.k&&(N[s.id]||0)>0).sort(byPlace),pool=shuffle(H);
-   for(let r=0;r<per;r++)cs.forEach(s=>{const v=ivl(s),c=pool.filter(h=>availOK(h,s)&&!IV[h.id].some(x=>ovl(x,v))).sort((x,y)=>load[x.id]-load[y.id])[0];
-    if(!c){short.push(`${p.day} ${p.k} — ${s.place}`);return}IV[c.id].push(v);load[c.id]++;plan.push({helper_id:c.id,slot_id:s.id})})});
+   for(let r=0;r<per;r++)cs.forEach(s=>{const v=ivl(s),c=pool.filter(h=>availOK(h,s)&&!IV[PK(h)].some(x=>ovl(x,v))).sort((x,y)=>load[PK(x)]-load[PK(y)])[0];
+    if(!c){short.push(`${p.day} ${p.k} — ${s.place}`);return}IV[PK(c)].push(v);load[PK(c)]++;plan.push({helper_id:c.id,slot_id:s.id})})});
   if(!plan.length)return alert('لا يوجد مراقبون متاحون للفترات المحددة أو لا توجد لجان بها طلاب');
   if(!confirm(`سيتم تسكين ${plan.length} تكليف في ${P.length} فترة${short.length?` (يوجد نقص: ${short.length} موضع بلا مراقب)`:''}، واستبدال التسكين السابق لهذه الفترات فقط (بعد تنزيل نسخة احتياطية). متابعة؟`))return;
   const k=$('#aas');k.disabled=true;
@@ -257,12 +278,12 @@ async function examHelpersTab(b){
  /* ---------- إصلاح التعارضات الموجودة ---------- */
  const fixConf=async()=>{const C=conflicts();if(!C.length)return;
   if(typeof XLSX=='undefined')return alert('مكتبة الإكسيل لم تُحمَّل، ولن يتم الإصلاح لأن النسخة الاحتياطية مطلوبة');
-  if(!confirm(`يوجد ${C.length} تكليف متعارض (مراقب في لجنتين في وقت متداخل). سيُبقى أول تكليف لكل مراقب ويُستبدل المتعارض بمراقب متاح غير مشغول، فإن لم يوجد يُترك الموضع بلا مراقب. ستُنزَّل نسخة احتياطية أولاً. متابعة؟`))return;
-  try{backupAS();const S=SM(),drop=new Set(C.map(c=>c.hid+'|'+c.drop.id)),IV={},load={};H.forEach(h=>{IV[h.id]=[];load[h.id]=0});
-   AS.forEach(a=>{if(drop.has(a.helper_id+'|'+a.slot_id)||!S[a.slot_id]||!IV[a.helper_id])return;IV[a.helper_id].push(ivl(S[a.slot_id]));load[a.helper_id]++});
+  if(!confirm(`يوجد ${C.length} تكليف متعارض (نفس الشخص في لجنتين في وقت متداخل). سيُبقى أول تكليف لكل شخص ويُستبدل المتعارض بمراقب متاح غير مشغول، فإن لم يوجد يُترك الموضع بلا مراقب. ستُنزَّل نسخة احتياطية أولاً. متابعة؟`))return;
+  try{backupAS();const S=SM(),Hm=HM(),drop=new Set(C.map(c=>c.hid+'|'+c.drop.id)),IV={},load={};H.forEach(h=>{IV[PK(h)]=[];load[PK(h)]=0});
+   AS.forEach(a=>{const h=Hm[a.helper_id];if(drop.has(a.helper_id+'|'+a.slot_id)||!S[a.slot_id]||!h)return;IV[PK(h)].push(ivl(S[a.slot_id]));load[PK(h)]++});
    const adds=[],lost=[];
-   C.forEach(c=>{const v=ivl(c.drop),cand=shuffle(H.filter(h=>h.id!=c.hid&&availOK(h,c.drop)&&!IV[h.id].some(x=>ovl(x,v)))).sort((x,y)=>load[x.id]-load[y.id])[0];
-    if(cand){IV[cand.id].push(v);load[cand.id]++;adds.push({helper_id:cand.id,slot_id:c.drop.id})}else lost.push(c)});
+   C.forEach(c=>{const v=ivl(c.drop),cand=shuffle(H.filter(h=>PK(h)!=c.pk&&availOK(h,c.drop)&&!IV[PK(h)].some(x=>ovl(x,v)))).sort((x,y)=>load[PK(x)]-load[PK(y)])[0];
+    if(cand){IV[PK(cand)].push(v);load[PK(cand)]++;adds.push({helper_id:cand.id,slot_id:c.drop.id})}else lost.push(c)});
    for(const c of C)await api(`exam_helper_assign?helper_id=eq.${c.hid}&slot_id=eq.${c.drop.id}`,'DELETE');
    for(const c of chunk(adds,300))await api('exam_helper_assign?on_conflict=helper_id,slot_id','POST',c,'resolution=merge-duplicates,return=minimal');
    await load();const left=conflicts().length;draw();
