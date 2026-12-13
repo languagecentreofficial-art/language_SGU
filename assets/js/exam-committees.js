@@ -152,27 +152,38 @@ async function examCommTab(b){
   $('#g').innerHTML=D.map(d=>dayHtml(d,L)).join('')||'<div class="msg">لا توجد لجان مطابقة</div>';
   document.querySelectorAll('#g .srow').forEach(r=>r.onclick=()=>{const id=+r.dataset.id,x=$('#sb'+id);x.hidden=!x.hidden;x.hidden?openSet.delete(id):(openSet.add(id),openC(id))});
   openSet.forEach(id=>{const x=$('#sb'+id);if(x){x.hidden=false;openC(id)}else openSet.delete(id)})};
+  const mvOpts=id=>{const s=sl.find(x=>x.id==id),sel=$('#bs'+id),nt=$('#bn'+id);if(!s||!sel||!nt)return;
+  const cs=[...document.querySelectorAll(`#sb${id} .sk:checked`)].map(c=>c.value),L=[...new Set(cs.map(c=>lv(ST[c]?.level)))];
+  if(!cs.length){sel.innerHTML='<option value="">اختر لجنة...</option>';nt.textContent='حدد طلاباً لتظهر اللجان المتاحة (نفس ليفل الطالب، في نفس اليوم، أي فترة).';return}
+  if(L.length>1){sel.innerHTML='<option value="">—</option>';nt.innerHTML='<b class="bad">الطلاب المحددون من ليفلات مختلفة ('+L.map(esc).join('، ')+'). حدد طلاب ليفل واحد في كل مرة.</b>';return}
+  const lvl=L[0],opts=sl.filter(x=>x.id!=id&&x.day==s.day&&lv(x.level)==lvl).sort((x,y)=>fmt(x.start_time).localeCompare(fmt(y.start_time))||String(x.place).localeCompare(String(y.place),undefined,{numeric:true})),G=[...new Set(opts.map(tk))];
+  sel.innerHTML='<option value="">اختر لجنة...</option>'+G.map(g=>`<optgroup label="الفترة ${g}${g==tk(s)?' (نفس فترة هذه اللجنة)':''}">${opts.filter(x=>tk(x)==g).map(x=>`<option value="${x.id}">${esc(x.place)} | ${esc(x.level)} (${(EN[x.id]||[]).length}/${cap(x)})</option>`).join('')}</optgroup>`).join('');
+  nt.textContent=opts.length?`اللجان المعروضة: ليفل ${lvl||'—'} فقط، في يوم ${s.day}.`:`لا توجد لجان أخرى بليفل ${lvl||'—'} في يوم ${s.day}.`};
  const openC=id=>{const s=sl.find(x=>x.id==id),box=$('#sb'+id);if(!s||!box)return;const A=EN[id]||[],same=sl.filter(x=>x.id!=id&&x.day==s.day&&tk(x)==tk(s));
   box.innerHTML=`<div class="grid2"><div><label>المراقب الأول</label>${lecSel('data-p1',id,s.lecturer_code)}</div><div><label>المراقب الثاني</label>${lecSel('data-p2',id,s.proctor2_code)}</div>${adm?`<div><label>الحد الأقصى للطلاب</label><input type="number" min="1" data-cap="${id}" value="${cap(s)}"></div>`:''}<div><label>عدد الطلاب</label><b ${A.length>cap(s)?'class="bad"':''}>${A.length} / ${cap(s)}</b></div><div><label>المراقبون المساعدون</label><b>${esc((HLP[s.id]||[]).join('، ')||'—')}</b></div><div><label>المبنى</label><b>${examBuilding(s.place)}</b></div></div>
   <div class="grid2"><div><label>اسم الكلاس</label><input data-sp="${id}" value="${esc(s.place)}"></div><div><label>الليفل</label><input data-sv="${id}" value="${esc(s.level)}"></div><div><button type="button" class="btn" data-ss="${id}">حفظ الاسم والليفل</button><button type="button" class="btn alt" data-k1="${id}">كشف اللجنة PDF</button>${adm&&!A.length?`<button type="button" class="btn no" data-del="${id}">حذف اللجنة</button>`:''}</div></div>
-  <div class="grid2"><div><label>نقل الطلاب المحددين إلى (نفس اليوم والفترة)</label><select id="bs${id}"><option value="">اختر لجنة...</option>${same.map(x=>`<option value="${x.id}">${esc(x.place)} (${(EN[x.id]||[]).length}/${cap(x)})</option>`).join('')}</select></div><div><button type="button" class="btn" data-mv="${id}">نقل المحددين</button></div></div>
+  <div class="grid2"><div><label>نقل الطلاب المحددين إلى لجنة أخرى في نفس اليوم (أي فترة، ونفس ليفل الطالب فقط)</label><select id="bs${id}"><option value="">اختر لجنة...</option></select><div class="note" id="bn${id}">حدد طلاباً لتظهر اللجان المتاحة (نفس ليفل الطالب، في نفس اليوم، أي فترة).</div></div><div><button type="button" class="btn" data-mv="${id}">نقل المحددين</button></div></div>
   <div class="wrap"><table class="table"><tr><th><input type="checkbox" data-all="${id}"></th><th>الاسم</th><th>الكود</th><th>الكلية</th><th>الليفل</th></tr>${A.map(c=>`<tr><td><input type="checkbox" class="sk" data-s2="${id}" value="${esc(c)}"></td><td>${esc(ST[c]?.name)}</td><td>${esc(c)}</td><td>${esc(ST[c]?.college)}</td><td>${esc(ST[c]?.level)}</td></tr>`).join('')||'<tr><td colspan="5">لا يوجد طلاب</td></tr>'}</table></div>`};
  const upd=async(id,patch)=>{await api('exam_slots?id=eq.'+id,'PATCH',patch);Object.assign(sl.find(x=>x.id==id),patch)};
  b.addEventListener('change',async e=>{const t=e.target;try{
   if(t.dataset.p1!==undefined){await upd(+t.dataset.p1,{lecturer_code:t.value||null});render()}
   if(t.dataset.p2!==undefined){await upd(+t.dataset.p2,{proctor2_code:t.value||null});render()}
   if(t.dataset.cap!==undefined){const v=Math.floor(+t.value);if(!(v>=1))return alert('أدخل رقماً صحيحاً');await upd(+t.dataset.cap,{capacity:v});render()}
-  if(t.dataset.all!==undefined)document.querySelectorAll(`#sb${t.dataset.all} .sk`).forEach(c=>c.checked=t.checked)}catch(x){alert(x.message)}});
+  if(t.dataset.all!==undefined){document.querySelectorAll(`#sb${t.dataset.all} .sk`).forEach(c=>c.checked=t.checked);mvOpts(+t.dataset.all)}
+  if(t.classList&&t.classList.contains('sk'))mvOpts(+t.dataset.s2)}catch(x){alert(x.message)}});
  b.addEventListener('click',async e=>{const ss=e.target.closest('[data-ss]'),mv=e.target.closest('[data-mv]'),dl=e.target.closest('[data-del]'),k1=e.target.closest('[data-k1]');try{
   if(k1){const s=sl.find(x=>x.id==k1.dataset.k1);if(s)kashfPdf([s])}
   if(ss){const id=+ss.dataset.ss,g=sl.find(x=>x.id==id),pl=$(`[data-sp="${id}"]`).value.trim(),lvl=$(`[data-sv="${id}"]`).value.trim();if(!pl)return alert('اكتب اسم الكلاس');
    if(sl.some(o=>o.id!=id&&o.day==g.day&&tk(o)==tk(g)&&String(o.place).trim().toLowerCase()==pl.toLowerCase()))return alert('يوجد لجنة بنفس الاسم في نفس اليوم والفترة');
    await upd(id,{place:pl,level:lvl||null});render();alert('تم الحفظ')}
   if(mv){const id=+mv.dataset.mv,to=sl.find(x=>x.id==$('#bs'+id).value),cs=[...document.querySelectorAll(`#sb${id} .sk:checked`)].map(c=>c.value);if(!to)return alert('اختر اللجنة الهدف');if(!cs.length)return alert('حدد طلاباً أولاً');
+   const from=sl.find(x=>x.id==id);if(to.day!=from.day)return alert('النقل مسموح داخل نفس اليوم فقط');
+   const badLv=cs.filter(c=>lv(ST[c]?.level)!=lv(to.level));if(badLv.length)return alert('لا يمكن النقل: '+badLv.length+' من الطلاب المحددين ليفلهم لا يطابق ليفل اللجنة الهدف ('+(to.level||'غير محدد')+'): '+badLv.slice(0,5).map(c=>(ST[c]?.name||c)+' ('+(ST[c]?.level||'-')+')').join('، '));
+   if(tk(to)!=tk(from)&&!confirm('اللجنة الهدف في فترة مختلفة ('+tk(to)+') عن فترة اللجنة الحالية ('+tk(from)+'). متابعة النقل؟'))return;
    if((EN[to.id]||[]).length+cs.length>cap(to)){if(!adm)return alert('اللجنة الهدف ستتجاوز الحد الأقصى ولا يسمح بذلك إلا للأدمن');if(!confirm('ستتجاوز اللجنة الهدف الحد الأقصى. المتابعة؟'))return}
    for(const c of chunk(cs,300))await api('exam_enrollments?on_conflict=student_code,slot_id','POST',c.map(k=>({student_code:k,slot_id:to.id})),'resolution=merge-duplicates,return=minimal');
    for(const c of chunk(cs,100))await api(`exam_enrollments?slot_id=eq.${id}&student_code=${inList(c)}`,'DELETE');
-   await load();render();alert('تم نقل '+cs.length+' طالب')}
+   await load();render();const miss=cs.filter(c=>!(EN[to.id]||[]).includes(c)||(EN[id]||[]).includes(c)).length;alert(miss?('تنبيه: '+miss+' طالب لم يكتمل نقله، أعد المحاولة'):('تم نقل '+cs.length+' طالب إلى '+to.place+' ('+tk(to)+') وتحقق من قاعدة البيانات'))}
   if(dl){const id=+dl.dataset.del;if(!confirm('حذف هذه اللجنة؟'))return;await api('exam_slots?id=eq.'+id,'DELETE');openSet.delete(id);await load();build()}}catch(x){alert(x.message)}});
  build()}
 
