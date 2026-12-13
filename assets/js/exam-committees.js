@@ -196,8 +196,8 @@ async function examHelpersTab(b){
   shuffle=a=>{const x=a.slice();for(let i=x.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[x[i],x[j]]=[x[j],x[i]]}return x},
   byPlace=(x,y)=>String(x.place).localeCompare(String(y.place),undefined,{numeric:true}),
   dIdx=d=>{const i=DAYS.indexOf(d);return i<0?9:i};
- let sl=[],N={},H=[],AS=[],editId=null;
- const load=async()=>{const [s,e,h,a]=await Promise.all([all('exam_slots?select=*&order=start_time'),all('exam_enrollments?select=slot_id'),all('exam_helpers?select=*&order=name'),all('exam_helper_assign?select=helper_id,slot_id')]);
+ let sl=[],N={},H=[],AS=[],editId=null,LN={};
+ const load=async()=>{const [s,e,h,a,sf]=await Promise.all([all('exam_slots?select=*&order=start_time'),all('exam_enrollments?select=slot_id'),all('exam_helpers?select=*&order=name'),all('exam_helper_assign?select=helper_id,slot_id'),all('staff?select=code,name').catch(()=>[])]);LN=Object.fromEntries(sf.map(x=>[x.code,x.name]));
   sl=s;N={};e.forEach(x=>N[x.slot_id]=(N[x.slot_id]||0)+1);H=h;AS=a};
  try{await load()}catch(e){b.innerHTML=`<div class="card"><h3>المراقبون المساعدون</h3><div class="msg"><b>جداول المراقبين غير جاهزة.</b><br>شغّل الملف <b>exam_committees_2.sql</b> في Supabase (بعد exam_committees.sql)، وتأكد أن البوابة gw تسمح بالجداول <b>exam_helpers</b> و<b>exam_helper_assign</b> ثم أعد تحميل الصفحة.<br><small>${esc(e.message||'')}</small></div></div>`;return}
  const periods=()=>{const M=new Map();sl.forEach(s=>{const k=s.day+'|'+tk(s);if(!M.has(k))M.set(k,{key:k,day:s.day,k:tk(s),st:fmt(s.start_time)})});return[...M.values()].sort((x,y)=>dIdx(x.day)-dIdx(y.day)||x.st.localeCompare(y.st))};
@@ -223,7 +223,8 @@ async function examHelpersTab(b){
    <p class="note">لكل فترة يُسكَّن المراقبون المتاحون فيها عشوائياً على اللجان التي بها طلاب، بمراقب واحد على الأكثر في الفترة الواحدة، مع توزيع عادل لعدد التكليفات. يُستبدل التسكين السابق للفترات المحددة فقط.</p>
    <button class="btn" id="aas" type="button">تسكين عشوائي</button><div id="ares"></div></div>
   <div class="card"><h3>تقرير المراقبين المساعدين</h3><label>اليوم</label><select id="rd"><option value="">كل الأيام</option>${days.map(d=>`<option>${esc(d)}</option>`).join('')}</select>
-   <button class="btn" id="rpd" type="button">PDF / طباعة</button><button class="btn alt" id="rxl" type="button">Excel</button></div></div>`;
+   <button class="btn" id="rpd" type="button">تقرير حسب الكلية PDF</button><button class="btn alt" id="rxl" type="button">تقرير حسب الكلية Excel</button></div>
+  <div class="card"><h3>جدول توزيع المراقبين على اللجان (للتعليق)</h3><p class="note">صفحة مستقلة لكل فترة بنفس تصميم الجدول المعتمد: عنوان الفترة وإجمالي اللجان، ثم جدول كلية الصيدلة وجدول كلية طب الأسنان (رقم اللجنة، المستوى، المراقب الأساسي، المراقب المساند). يشمل اللجان التي بها طلاب فقط. المراقب المساند = المراقبون المساعدون المسكَّنون + المراقب الثاني إن وُجد. الاختيار حسب اليوم أعلاه.</p><button class="btn" id="dpd" type="button">طباعة جدول التوزيع PDF</button><button class="btn alt" id="dxl" type="button">جدول التوزيع Excel</button></div></div>`;
   const fill=h=>{$('#hn').value=h.name;$('#hc').value=h.college;$('#hp').value=h.phone||'';document.querySelectorAll('.hv').forEach(c=>c.checked=(h.avail||[]).includes(c.value))};
   if(editId){const h=H.find(x=>x.id==editId);if(h)fill(h)}
   $('#hall').onclick=()=>document.querySelectorAll('.hv').forEach(c=>c.checked=true);$('#hnone').onclick=()=>document.querySelectorAll('.hv').forEach(c=>c.checked=false);
@@ -234,7 +235,7 @@ async function examHelpersTab(b){
    try{if(editId)await api('exam_helpers?id=eq.'+editId,'PATCH',row);else await api('exam_helpers','POST',row,'return=minimal');editId=null;await load();draw()}catch(e){alert(e.message)}};
   b.querySelectorAll('[data-e]').forEach(k=>k.onclick=()=>{editId=+k.dataset.e;draw();scrollTo(0,0)});
   b.querySelectorAll('[data-x]').forEach(k=>k.onclick=async()=>{const h=H.find(x=>x.id==k.dataset.x);if(!confirm('حذف '+h.name+' وكل تكليفاته؟'))return;try{await api('exam_helpers?id=eq.'+h.id,'DELETE');await load();draw()}catch(e){alert(e.message)}});
-  $('#aas').onclick=assign;if($('#cfx'))$('#cfx').onclick=fixConf;if($('#dhm'))$('#dhm').onclick=mergeH;
+  $('#aas').onclick=assign;$('#dpd').onclick=()=>distPdf($('#rd').value);$('#dxl').onclick=()=>distXls($('#rd').value);if($('#cfx'))$('#cfx').onclick=fixConf;if($('#dhm'))$('#dhm').onclick=mergeH;
   $('#cfc').onclick=()=>{const C=conflicts(),DD=dupHelpers();$('#cfr').innerHTML=(DD.length?`<div class="msg"><b class="bad">⚠ يوجد ${DD.length} مراقب مكرر بالاسم والكلية.</b> أعد فتح التبويب لظهور زر الدمج.</div>`:'')+(C.length?`<div class="msg"><b class="bad">⚠ ${C.length} تكليف متعارض.</b> أعد تحميل التبويب لظهور زر الإصلاح، أو اضغط الزر أدناه.</div><button class="btn" id="cfx2" type="button">إصلاح التعارضات تلقائياً</button>`:'<div class="msg okmsg">✔ لا يوجد أي شخص مسكَّن في لجنتين متداخلتين في الوقت.</div>');if($('#cfx2'))$('#cfx2').onclick=fixConf};
   $('#rpd').onclick=()=>{const R=repData($('#rd').value);if(!R.rows.length)return alert('لا توجد تكليفات');printReport('تقرير المراقبين المساعدين',($('#rd').value||'كل الأيام')+' | '+R.rows.length+' تكليف',repHtml(R))};
   $('#rxl').onclick=()=>{const R=repData($('#rd').value);if(!R.rows.length)return alert('لا توجد تكليفات');repXls(R)}};
@@ -316,4 +317,35 @@ async function examHelpersTab(b){
   [...R.G].forEach(([c,a])=>{let n=('كلية '+c).replace(/[\[\]:*?\/\\]/g,'_').slice(0,28),m=n,i=1;while(used.has(m))m=n.slice(0,26)+'_'+(++i);used.add(m);
    const ws=XLSX.utils.aoa_to_sheet([['المراقبون المنتدبون من '+c],[],['م',...HD],...a.map((r,i)=>[i+1,...line(r)])]);ws['!cols']=[{wch:5},{wch:26},{wch:10},{wch:12},{wch:8},{wch:8},{wch:12},{wch:18}];XLSX.utils.book_append_sheet(wb,ws,m)});
   wb.Workbook={Views:[{RTL:true}]};XLSX.writeFile(wb,'exam_helpers_report.xlsx')};
+ /* ---------- جدول توزيع المراقبين الأساسيين والمساندين (صفحة لكل فترة) ---------- */
+ const ORD=['الأولى','الثانية','الثالثة','الرابعة','الخامسة','السادسة','السابعة','الثامنة','التاسعة','العاشرة'];
+ const commNo=pl=>{const s=String(pl||''),m=s.match(/\bH[\s\-_]*\d+\b/i)||s.match(/(^|[^\d])(\d{2,5})(?!\d)/);if(!m)return s.trim();return m[2]!==undefined&&!/^H/i.test(m[0])?m[2]:m[0].replace(/[\s\-_]/g,'').toUpperCase()};
+ const distData=day=>{const all0=periods(),ord={},cnt={};all0.forEach(p=>{cnt[p.day]=(cnt[p.day]||0)+1;ord[p.key]=cnt[p.day]});
+  const Hm=HM(),hn={};AS.forEach(a=>{const h=Hm[a.helper_id];if(h)(hn[a.slot_id]=hn[a.slot_id]||[]).push(h.name)});
+  return all0.filter(p=>!day||p.day==day).map(p=>{const cs=sl.filter(s=>s.day==p.day&&tk(s)==p.k&&(N[s.id]||0)>0).map(s=>({no:commNo(s.place),level:s.level||'—',main:LN[s.lecturer_code]||'—',
+     aux:[...new Set([LN[s.proctor2_code],...(hn[s.id]||[])].filter(Boolean))].join('، ')||'—',b:bld(s.place),date:s.exam_date||''}))
+     .sort((x,y)=>String(x.no).localeCompare(String(y.no),undefined,{numeric:true}));
+   const secs=['كلية الصيدلة','كلية طب الأسنان'].map(b=>({b,rows:cs.filter(c=>c.b==b)})).filter(x=>x.rows.length);
+   return{p,title:`${p.day}${cs[0]?.date?' '+cs[0].date:''} – الفترة ${ORD[ord[p.key]-1]||ord[p.key]}`,time:p.k,total:cs.length,secs}}).filter(x=>x.total)};
+ const WORDS=['أولاً','ثانياً','ثالثاً'];
+ const distCss=`@page{size:A4 portrait;margin:0}.dist{page-break-after:always;padding:2mm 3mm}.dist:last-child{page-break-after:auto}
+.dist .dh{display:flex;align-items:center;gap:14px;border-bottom:4px solid #d4a63a;padding-bottom:10px;margin-bottom:14px}.dist .dh img{height:78px;width:78px;object-fit:contain}
+.dist .dh .tt{flex:1;text-align:center}.dist .dh h1{margin:0 0 6px;font-size:24px;color:#0a1a44}.dist .dh .s1{font-size:17px;font-weight:700;color:#12307a}.dist .dh .s2{font-size:15px;font-weight:700;color:#0a1a44;margin-top:4px}
+.dist h2{font-size:18px;margin:16px 0 8px;color:#0a1a44;border-inline-start:6px solid #d4a63a;padding-inline-start:10px}
+.dist .table th{background:#0a1a44!important;color:#f2cf6b!important;font-size:14px!important;text-align:center!important;padding:8px!important}
+.dist .table td{font-size:14.5px!important;padding:7px 8px!important;text-align:center!important;border:1px solid #cfd6e8!important}.dist .table tr:nth-child(even) td{background:#f4f6fb!important}
+.dist .table td:first-child,.dist .table th:first-child{width:auto!important;white-space:normal!important}`;
+ const distPages=D=>{const logo=new URL('assets/logo.png',location.href).href;
+  return D.map(d=>`<div class="dist"><div class="dh"><img src="${logo}" alt=""><div class="tt"><h1>جدول توزيع المراقبين الأساسيين والمساندين</h1><div class="s1">${esc(d.title)} | <bdi dir="ltr">${esc(d.time)}</bdi></div><div class="s2">إجمالي اللجان: ${d.total} لجنة</div></div><div style="width:78px"></div></div>
+   ${d.secs.map((s,i)=>`<h2>${WORDS[i]||''}: ${esc(s.b)}</h2><table class="table"><thead><tr><th>رقم اللجنة</th><th>المستوى</th><th>المراقب الأساسي</th><th>المراقب المساند</th></tr></thead><tbody>${s.rows.map(r=>`<tr><td><b>${esc(r.no)}</b></td><td>${esc(r.level)}</td><td>${esc(r.main)}</td><td>${esc(r.aux)}</td></tr>`).join('')}</tbody></table>`).join('')}</div>`).join('')};
+ const distPdf=day=>{const D=distData(day);if(!D.length)return alert('لا توجد لجان بها طلاب في هذا النطاق');printWin(distPages(D),'جدول توزيع المراقبين',distCss)};
+ const distXls=day=>{const D=distData(day);if(!D.length)return alert('لا توجد لجان بها طلاب في هذا النطاق');if(typeof XLSX=='undefined')return alert('مكتبة الإكسيل لم تُحمَّل');
+  const wb=XLSX.utils.book_new(),used=new Set();
+  D.forEach(d=>{const A=[['جدول توزيع المراقبين الأساسيين والمساندين'],[d.title+' | '+d.time],['إجمالي اللجان: '+d.total+' لجنة'],[]];
+   d.secs.forEach((s,i)=>{A.push([(WORDS[i]||'')+': '+s.b],['رقم اللجنة','المستوى','المراقب الأساسي','المراقب المساند']);s.rows.forEach(r=>A.push([r.no,r.level,r.main,r.aux]));A.push([])});
+   let n=(d.p.day+' '+d.p.st.replace(':','')).replace(/[\[\]:*?\/\\]/g,'_').slice(0,28),m=n,i=1;while(used.has(m))m=n.slice(0,26)+'_'+(++i);used.add(m);
+   const ws=XLSX.utils.aoa_to_sheet(A);ws['!cols']=[{wch:14},{wch:10},{wch:26},{wch:34}];XLSX.utils.book_append_sheet(wb,ws,m)});
+  wb.Workbook={Views:[{RTL:true}]};XLSX.writeFile(wb,'proctors_distribution.xlsx')};
+
+
  draw()}
