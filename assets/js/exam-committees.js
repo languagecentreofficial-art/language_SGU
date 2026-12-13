@@ -329,16 +329,16 @@ async function examHelpersTab(b){
    return{p,title:`${p.day}${cs[0]?.date?' '+cs[0].date:''} – الفترة ${ORD[ord[p.key]-1]||ord[p.key]}`,time:p.k,total:cs.length,secs}}).filter(x=>x.total)};
  const WORDS=['أولاً','ثانياً','ثالثاً'];
  const distCss=`@page{size:A4 portrait;margin:0}.dist{page-break-after:always;padding:2mm 3mm}.dist:last-child{page-break-after:auto}
-.dist .dh{display:flex;align-items:center;gap:14px;border-bottom:4px solid #d4a63a;padding-bottom:10px;margin-bottom:14px}.dist .dh img{height:78px;width:78px;object-fit:contain}
+.dist .dh{display:flex;align-items:center;gap:14px;border-bottom:4px solid #d4a63a;padding-bottom:8px;margin-bottom:10px}.dist .dh img{height:70px;width:70px;object-fit:contain}
 .dist .dh .tt{flex:1;text-align:center}.dist .dh h1{margin:0 0 6px;font-size:24px;color:#0a1a44}.dist .dh .s1{font-size:17px;font-weight:700;color:#12307a}.dist .dh .s2{font-size:15px;font-weight:700;color:#0a1a44;margin-top:4px}
-.dist h2{font-size:18px;margin:16px 0 8px;color:#0a1a44;border-inline-start:6px solid #d4a63a;padding-inline-start:10px}
-.dist .table th{background:#0a1a44!important;color:#f2cf6b!important;font-size:14px!important;text-align:center!important;padding:8px!important}
-.dist .table td{font-size:14.5px!important;padding:7px 8px!important;text-align:center!important;border:1px solid #cfd6e8!important}.dist .table tr:nth-child(even) td{background:#f4f6fb!important}
+.dist h2{font-size:17px;margin:12px 0 6px;color:#0a1a44;border-inline-start:6px solid #d4a63a;padding-inline-start:10px}
+.dist .table th{background:#0a1a44!important;color:#f2cf6b!important;font-size:13.5px!important;text-align:center!important;padding:6px!important}
+.dist .table td{font-size:13.5px!important;padding:4px 6px!important;text-align:center!important;border:1px solid #cfd6e8!important}.dist .table tr:nth-child(even) td{background:#f4f6fb!important}
 .dist .table td:first-child,.dist .table th:first-child{width:auto!important;white-space:normal!important}`;
  const distPages=D=>{const logo=new URL('assets/logo.png',location.href).href;
-  return D.map(d=>`<div class="dist"><div class="dh"><img src="${logo}" alt=""><div class="tt"><h1>جدول توزيع المراقبين الأساسيين والمساندين</h1><div class="s1">${esc(d.title)} | <bdi dir="ltr">${esc(d.time)}</bdi></div><div class="s2">إجمالي اللجان: ${d.total} لجنة</div></div><div style="width:78px"></div></div>
+  return D.map(d=>`<div class="dist"><div class="dh"><img src="${logo}" alt=""><div class="tt"><h1>جدول توزيع المراقبين الأساسيين والمساندين</h1><div class="s1">${esc(d.title)} | <bdi dir="ltr">${esc(d.time)}</bdi></div><div class="s2">إجمالي اللجان: ${d.total} لجنة</div></div><div style="width:70px"></div></div>
    ${d.secs.map((s,i)=>`<h2>${WORDS[i]||''}: ${esc(s.b)}</h2><table class="table"><thead><tr><th>رقم اللجنة</th><th>المستوى</th><th>المراقب الأساسي</th><th>المراقب المساند</th></tr></thead><tbody>${s.rows.map(r=>`<tr><td><b>${esc(r.no)}</b></td><td>${esc(r.level)}</td><td>${esc(r.main)}</td><td>${esc(r.aux)}</td></tr>`).join('')}</tbody></table>`).join('')}</div>`).join('')};
- const distPdf=day=>{const D=distData(day);if(!D.length)return alert('لا توجد لجان بها طلاب في هذا النطاق');printWin(distPages(D),'جدول توزيع المراقبين',distCss)};
+ const distPdf=day=>{const D=distData(day);if(!D.length)return alert('لا توجد لجان بها طلاب في هذا النطاق');printWin('<div class="printarea">'+distPages(D)+'</div>','جدول توزيع المراقبين',distCss)};
  const distXls=day=>{const D=distData(day);if(!D.length)return alert('لا توجد لجان بها طلاب في هذا النطاق');if(typeof XLSX=='undefined')return alert('مكتبة الإكسيل لم تُحمَّل');
   const wb=XLSX.utils.book_new(),used=new Set();
   D.forEach(d=>{const A=[['جدول توزيع المراقبين الأساسيين والمساندين'],[d.title+' | '+d.time],['إجمالي اللجان: '+d.total+' لجنة'],[]];
