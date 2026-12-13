@@ -321,7 +321,7 @@ async function examHelpersTab(b){
  const ORD=['الأولى','الثانية','الثالثة','الرابعة','الخامسة','السادسة','السابعة','الثامنة','التاسعة','العاشرة'];
  const commNo=pl=>{const s=String(pl||''),m=s.match(/\bH[\s\-_]*\d+\b/i)||s.match(/(^|[^\d])(\d{2,5})(?!\d)/);if(!m)return s.trim();return m[2]!==undefined&&!/^H/i.test(m[0])?m[2]:m[0].replace(/[\s\-_]/g,'').toUpperCase()};
  const distData=day=>{const all0=periods(),ord={},cnt={};all0.forEach(p=>{cnt[p.day]=(cnt[p.day]||0)+1;ord[p.key]=cnt[p.day]});
-  const Hm=HM(),hn={};AS.forEach(a=>{const h=Hm[a.helper_id];if(h)(hn[a.slot_id]=hn[a.slot_id]||[]).push(h.name)});
+  const Hm=HM(),hn={};AS.forEach(a=>{const h=Hm[a.helper_id];if(h)(hn[a.slot_id]=hn[a.slot_id]||[]).push(h.name+' ('+h.college+')')});
   return all0.filter(p=>!day||p.day==day).map(p=>{const cs=sl.filter(s=>s.day==p.day&&tk(s)==p.k&&(N[s.id]||0)>0).map(s=>({no:commNo(s.place),level:s.level||'—',main:LN[s.lecturer_code]||'—',
      aux:[...new Set([LN[s.proctor2_code],...(hn[s.id]||[])].filter(Boolean))].join('، ')||'—',b:bld(s.place),date:s.exam_date||''}))
      .sort((x,y)=>String(x.no).localeCompare(String(y.no),undefined,{numeric:true}));
