@@ -13,7 +13,7 @@ async function termResultsApply(termId,say){
  const E=Object.fromEntries(exams.map(e=>[e.id,e])),base={};prev.forEach(r=>base[r.student_code]=r.old_level);
  const levels=[...new Set(stAll.map(s=>String(s.level||'').trim()).filter(Boolean))],T={};
  for(const L of levels){tell('احتساب مجاميع ليفل '+L+'...');
-  const take=r=>(r.rows||[]).forEach(x=>T[x.code]={total:x.total,att:x.att_pct});
+  const take=r=>(r.rows||[]).forEach(x=>T[x.code]={total:x.total,att:x.att_pct,work:(+x.participation||0)+(+x.assignment||0)});
   try{take(await gw('eval_report',{term_id:tm.id,level:L}))}
   catch(e){const cols=[...new Set(stAll.filter(s=>String(s.level||'').trim()==L).map(s=>s.college).filter(Boolean))];if(!cols.length)throw e;for(const c of cols){tell('احتساب ليفل '+L+' — '+c+'...');take(await gw('eval_report',{term_id:tm.id,level:L,college:c}))}}}
  const ids=[...new Set(rules.flatMap(r=>r.exam_ids||[]))];
@@ -26,6 +26,7 @@ async function termResultsApply(termId,say){
   if(sel.length&&pc<need)why.push(`اجتاز ${pc} من ${need} اختبار مطلوب`);
   if(r.min_avg!=null&&!(avg!=null&&avg>=+r.min_avg))why.push(`متوسط الاختبارات ${avg==null?'-':avg.toFixed(1)}% أقل من ${r.min_avg}%`);
   if(r.min_att!=null&&!(t.att!=null&&t.att>=+r.min_att))why.push(`الحضور ${t.att==null?'-':t.att}% أقل من ${r.min_att}%`);
+  if(r.min_work!=null&&!(t.work!=null&&t.work>=+r.min_work))why.push(`أعمال السنة ${t.work==null?'-':+(+t.work).toFixed(2)} أقل من ${r.min_work}`);
   if(r.min_total!=null&&!(t.total!=null&&t.total>=+r.min_total))why.push(`مجموع الترم ${t.total==null?'-':t.total} أقل من ${r.min_total}`);
   return{ok:!why.length,why:why.join('، ')}};
  const out=[],want={};let missing=0;
@@ -56,16 +57,20 @@ async function termResultsTab(b){
  b.innerHTML=`<div>
  <div class="card"><h3>الترم</h3><select id="trt">${terms.map(t=>`<option value="${t.id}" ${t.id==tid?'selected':''}>${esc(t.name)} — ${esc(t.year_label)} (${t.status=='active'?'جارٍ':'منتهٍ'})</option>`).join('')}</select></div>
  <div class="card"><h3>رفع أعمال السنة (إكسيل)</h3><p class="note">ملف به عمودان: كود الطالب ومجموع أعمال السنة. يُقسَّم المجموع نصفين: نصف للمشاركة ونصف للـ Assignment (مثلاً 30 ← 15 و15). يجب ألا يزيد النصف عن الدرجة العظمى لكل بند في إعدادات الترم. يُسجَّل في حقول التقييم نفسها فتدخل في مجموع الطالب ونتائج التقييمات. إعادة رفع نفس الطالب تستبدل درجته السابقة.</p>
-  <p id="trmax" class="note"></p><input type="file" id="trf" accept=".xlsx,.xls,.csv"><div id="trpv"></div>
+  <p id="trmax" class="note"></p><button class="btn alt" id="trtp" type="button">تحميل نموذج الإكسيل</button><br><input type="file" id="trf" accept=".xlsx,.xls,.csv"><div id="trpv"></div>
   <label class="chk"><input type="checkbox" id="trrep"> استبدال كل أعمال السنة المرفوعة سابقاً لهذا الترم (يحذف ما رُفع سابقاً لطلاب غير موجودين في هذا الملف)</label><br>
   <button class="btn" id="trgo" type="button" disabled>استيراد</button><div id="trres"></div></div>
- <div class="card wrap"><h3>قواعد النتيجة والترقية</h3><p class="note">تُطبَّق قواعد «شروط النجاح والترقية» (اجتياز الاختبارات، المتوسط، الحضور) ويُضاف هنا شرط اختياري: <b>أقل مجموع درجات للترم</b> (أعمال السنة + الميد + النهائي). من يستوفي قاعدة ليفله ينتقل إلى الليفل الأعلى، ومن لا يستوفيها يبقى ويُعدّ راسباً. من ليس له قاعدة يبقى دون تغيير.</p><div id="trrules"></div></div>
+ <div class="card wrap"><h3>قواعد النتيجة والترقية</h3><p class="note">تُطبَّق قواعد «شروط النجاح والترقية» (اجتياز الاختبارات، المتوسط، الحضور) ويمكن هنا (أو عند إنشاء القاعدة) إضافة شرطين اختياريين: <b>أقل أعمال سنة</b> (مشاركة + Assignment) و<b>أقل مجموع درجات للترم</b> (أعمال السنة + الميد + النهائي). للليفلات التي تُرقّى في الترم الأول بلا نهائي: استخدم أقل أعمال سنة مع الميد تيرم كاختبار مطلوب، ولا تستخدم «أقل مجموع الترم» لأنه يحتسب النهائي صفراً. من يستوفي قاعدة ليفله ينتقل إلى الليفل الأعلى، ومن لا يستوفيها يبقى ويُعدّ راسباً. من ليس له قاعدة يبقى دون تغيير.</p><div id="trrules"></div></div>
  <div class="card"><h3>تطبيق النتائج وتحديث الليفلات</h3><p class="note">يتم تلقائياً عند إغلاق الترم. يمكنك إعادة الاحتساب هنا (بعد رفع أعمال السنة أو تعديل القواعد) وسيُحسب كل شيء من الليفل الأصلي المسجل أولاً، فلا تتراكم الترقيات.</p><button class="btn" id="trap" type="button">احتساب النتائج وتحديث الليفلات</button><div id="trapr"></div></div>
  <div id="trout"></div></div>`;
 
  /* ---------- أعمال السنة ---------- */
  const paintMax=()=>{const t=term();$('#trmax').innerHTML=`الدرجة العظمى الحالية في هذا الترم: المشاركة <b>${cfgv(t,'participation').max??5}</b> — Assignment <b>${cfgv(t,'assignment').max??5}</b> (تُعدَّل من «الفصول الدراسية»).`};
  let PV=null;
+ $('#trtp').onclick=()=>{if(typeof XLSX=='undefined')return alert('مكتبة الإكسيل لم تُحمَّل');const t=term(),mx=Math.min(+(cfgv(t,'participation').max??5),+(cfgv(t,'assignment').max??5))*2,wb=XLSX.utils.book_new();
+  const ws=XLSX.utils.aoa_to_sheet([['الكود','أعمال السنة'],['261541',Math.min(30,mx)],['261542',Math.min(24,mx)],['261543',Math.min(18,mx)]]);ws['!cols']=[{wch:16},{wch:16}];XLSX.utils.book_append_sheet(wb,ws,'أعمال السنة');
+  const nt=XLSX.utils.aoa_to_sheet([['تعليمات الرفع'],['1) العمود الأول: كود الطالب (نص كما هو في النظام، مع الأصفار إن وُجدت). العمود الثاني: مجموع أعمال السنة.'],['2) احذف الصفوف النموذجية (الثلاثة الأولى) قبل الرفع.'],['3) يُقسَّم المجموع نصفين: نصف للمشاركة ونصف للـ Assignment، مثال 30 ← 15 و15.'],['4) أقصى مجموع مقبول في هذا الترم حالياً: '+mx+' (ضعف الدرجة العظمى الأصغر بين المشاركة والـ Assignment)، ويمكن رفعه من «الفصول الدراسية».'],['5) الصف الأول للعناوين، والأفضل أن تُبقي العناوين كما هي.']]);nt['!cols']=[{wch:110}];XLSX.utils.book_append_sheet(wb,nt,'تعليمات');
+  wb.Workbook={Views:[{RTL:true}]};XLSX.writeFile(wb,'year_work_template.xlsx')};
  $('#trf').onchange=async e=>{PV=null;$('#trgo').disabled=true;const f=e.target.files[0];if(!f)return;
   try{if(typeof XLSX=='undefined')throw new Error('مكتبة الإكسيل لم تُحمَّل');
    const wb=XLSX.read(await f.arrayBuffer()),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:null,raw:false});
@@ -97,10 +102,10 @@ async function termResultsTab(b){
   catch(e){$('#trres').innerHTML='<div class="msg"><b class="bad">تعذر التنفيذ:</b> '+esc(e.message)+'</div>'}k.disabled=false};
 
  /* ---------- القواعد ---------- */
- const loadRules=async()=>{rules=await api('level_rules?order=id');hasMT=!rules.length||('min_total' in rules[0]);
-  $('#trrules').innerHTML=!hasMT?'<div class="msg">عمود min_total غير موجود. شغّل term_results.sql.</div>':`<table class="table"><tr><th>القاعدة</th><th>من</th><th>إلى</th><th>أقل مجموع درجات الترم</th><th></th></tr>${rules.map(r=>`<tr><td>${esc(r.name)||'#'+r.id}</td><td>${esc(r.from_level)}</td><td>${esc(r.to_level)}</td><td><input type="number" min="0" step="0.5" style="width:110px" data-mt="${r.id}" value="${r.min_total??''}"></td><td><button class="btn alt" style="margin:0" data-ms="${r.id}" type="button">حفظ</button></td></tr>`).join('')||'<tr><td colspan="5">لا توجد قواعد؛ أضفها من «شروط النجاح والترقية»</td></tr>'}</table>`;
-  $('#trrules').querySelectorAll('[data-ms]').forEach(k=>k.onclick=async()=>{const v=$('#trrules').querySelector(`[data-mt="${k.dataset.ms}"]`).value;if(v!==''&&+v<0)return alert('قيمة غير صحيحة');
-   try{await api('level_rules?id=eq.'+k.dataset.ms,'PATCH',{min_total:v===''?null:+v});alert('تم الحفظ. أعد احتساب النتائج ليسري التغيير.')}catch(e){alert(e.message)}})};
+ const loadRules=async()=>{rules=await api('level_rules?order=id');hasMT=!rules.length||('min_total' in rules[0]&&'min_work' in rules[0]);
+  $('#trrules').innerHTML=!hasMT?'<div class="msg">عمودا min_total وmin_work غير موجودين في قواعد الانتقال. شغّل term_results.sql ثم level_rules_work.sql.</div>':`<table class="table"><tr><th>القاعدة</th><th>من</th><th>إلى</th><th>أقل أعمال سنة</th><th>أقل مجموع درجات الترم</th><th></th></tr>${rules.map(r=>`<tr><td>${esc(r.name)||'#'+r.id}</td><td>${esc(r.from_level)}</td><td>${esc(r.to_level)}</td><td><input type="number" min="0" step="0.5" style="width:100px" data-mw="${r.id}" value="${r.min_work??''}"></td><td><input type="number" min="0" step="0.5" style="width:100px" data-mt="${r.id}" value="${r.min_total??''}"></td><td><button class="btn alt" style="margin:0" data-ms="${r.id}" type="button">حفظ</button></td></tr>`).join('')||'<tr><td colspan="6">لا توجد قواعد؛ أضفها من «شروط النجاح والترقية»</td></tr>'}</table>`;
+  $('#trrules').querySelectorAll('[data-ms]').forEach(k=>k.onclick=async()=>{const v=$('#trrules').querySelector(`[data-mt="${k.dataset.ms}"]`).value,w=$('#trrules').querySelector(`[data-mw="${k.dataset.ms}"]`).value;if((v!==''&&+v<0)||(w!==''&&+w<0))return alert('قيمة غير صحيحة');
+   try{await api('level_rules?id=eq.'+k.dataset.ms,'PATCH',{min_total:v===''?null:+v,min_work:w===''?null:+w});alert('تم الحفظ. أعد احتساب النتائج ليسري التغيير.')}catch(e){alert(e.message)}})};
 
  /* ---------- التطبيق ---------- */
  $('#trap').onclick=async()=>{const t=term();
